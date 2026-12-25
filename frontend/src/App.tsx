@@ -44,7 +44,7 @@ const areas: Record<DashRole, [path: string, Page: ComponentType][]> = {
   ],
   admin: [
     ['', page(admin, 'Overview')], ['farmers', page(admin, 'Farmers')], ['users', page(admin, 'UsersPage')], ['products', page(admin, 'Products')], ['payments', page(admin, 'Payments')],
-    ['commissions', page(admin, 'Commissions')], ['reports', page(admin, 'Reports')], ['deliveries', page(admin, 'Deliveries')], ['feedback', AdminFeedback],
+    ['charges', page(admin, 'DeliveryCharges')], ['commissions', page(admin, 'Commissions')], ['reports', page(admin, 'Reports')], ['deliveries', page(admin, 'Deliveries')], ['feedback', AdminFeedback],
   ],
 }
 

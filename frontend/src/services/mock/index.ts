@@ -1,6 +1,6 @@
-import { amount, DAY, maskName } from '../../lib/format'
+import { amount, DAY, daysUntil, inDays, maskName } from '../../lib/format'
 import { buildPayouts } from '../../lib/payouts'
-import { deliveryFee, dueDate, unitPrice } from '../../lib/pricing'
+import { deliveryFee, dueDate, rateFor, unitPrice } from '../../lib/pricing'
 import { ORDER_STEPS, type Agreement, type Order, type OrderStatus, type Product, type ProductView, type Role, type Slot } from '../../types'
 import type { Services } from '../contracts'
 import { ServiceError } from '../errors'
@@ -108,10 +108,10 @@ export const mockServices: Services = {
   orders: {
     list: () => respond(visibleOrders),
     get: (id) => respond(() => found(visibleOrders().find((o) => o.id === id), 'order')),
-    place: ({ lines, address, city, method, slot }) => respond(() => {
+    place: ({ lines, address, city, method, slot, expectedPaise }) => respond(() => {
       const user = requireUser('customer', 'business')
       if (!lines.length) throw new ServiceError('Your cart is empty.')
-      if (slot) checkSlot(slot)
+      if (slot) checkSlot(slot, rateFor(db().deliveryRates, user.role).days)
       const rows = lines.map((l) => ({ p: product(l.productId), qty: l.qty }))
       // Check everything before changing anything, so a failed checkout leaves stock untouched.
       for (const { p, qty } of rows) {
@@ -122,11 +122,10 @@ export const mockServices: Services = {
       const deals = db().agreements.filter((a) => a.buyerId === user.id)
       const created = [...new Set(rows.map((r) => r.p.farmerId))].map((farmerId): Order => {
         const items = rows.filter((r) => r.p.farmerId === farmerId).map(({ p, qty }) => {
-          p.stock -= qty
           return { productId: p.id, name: p.name, art: p.art, unit: p.unit, qty, pricePaise: unitPrice(p, qty, user.role, deals) }
         })
         const subtotalPaise = items.reduce((s, i) => s + i.qty * i.pricePaise, 0)
-        const deliveryPaise = deliveryFee(subtotalPaise)
+        const deliveryPaise = deliveryFee(subtotalPaise, rateFor(db().deliveryRates, user.role))
         return {
           id: nextId('FD'), buyerId: user.id, buyerName: user.name, buyerRole: user.role as 'customer' | 'business', farmerId,
           farmName: db().farmers.find((f) => f.id === farmerId)!.farm, items, subtotalPaise, deliveryPaise, totalPaise: subtotalPaise + deliveryPaise,
@@ -134,6 +133,9 @@ export const mockServices: Services = {
           payment: { method, status: method === 'Cash on delivery' ? 'Due on delivery' : 'Simulated paid' },
         }
       })
+      if (expectedPaise !== undefined && expectedPaise !== created.reduce((s, o) => s + o.totalPaise, 0))
+        throw new ServiceError('A price or delivery charge has just changed. Check the new total, then place the order again.')
+      for (const { p, qty } of rows) p.stock -= qty
       db().orders.push(...created)
       commit()
       return created
@@ -230,13 +232,25 @@ export const mockServices: Services = {
   deliveries: {
     list: () => respond(() => visibleOrders().filter((o) => o.status !== 'Cancelled').map((o) => ({
       id: o.id.replace('FD', 'DL'), orderId: o.id, farmName: o.farmName, city: o.city, status: o.status,
-      partner: Number(o.id.slice(3)) % 2 ? 'Kongu Cold Chain' : 'Delta Express', due: dueDate(o),
+      partner: Number(o.id.slice(3)) % 2 ? 'Kongu Cold Chain' : 'Delta Express', chargePaise: o.deliveryPaise, due: dueDate(o),
     }))),
+    rates: () => respond(() => db().deliveryRates),
+    setRates: (rates) => respond(() => {
+      requireUser('admin')
+      for (const { chargePaise, freeAbovePaise, days } of [rates.customer, rates.business]) {
+        if (!Number.isInteger(chargePaise) || chargePaise < 0) throw new ServiceError('A delivery charge must be zero or more.')
+        if (freeAbovePaise !== null && (!Number.isInteger(freeAbovePaise) || freeAbovePaise <= 0)) throw new ServiceError('The free delivery amount must be above zero, or left empty.')
+        if (!Number.isInteger(days) || days < 1 || days > 14) throw new ServiceError('Delivery days must be from 1 to 14.')
+      }
+      db().deliveryRates = rates
+      commit()
+    }),
     reschedule: (orderId, slot) => respond(() => {
       const user = requireUser('customer', 'business')
       const o = found(db().orders.find((x) => x.id === orderId && x.buyerId === user.id), 'order')
       if (!['Placed', 'Confirmed', 'Packed'].includes(o.status)) throw new ServiceError('This order has already left the farm, so its delivery cannot be moved.')
-      checkSlot(slot)
+      // The day already agreed stays available, even if it is sooner than a new order could get.
+      checkSlot(slot, Math.max(1, Math.min(daysUntil(dueDate(o)), rateFor(db().deliveryRates, user.role).days)))
       o.slot = slot
       commit()
     }),
@@ -265,9 +279,9 @@ export const mockServices: Services = {
   feedback: mockFeedback,
 }
 
-function checkSlot({ date }: Slot) {
-  const days = (+new Date(date) - Date.now()) / DAY
-  if (!(days > 0 && days < 32)) throw new ServiceError('Choose a delivery day from tomorrow up to 30 days ahead.')
+function checkSlot({ date }: Slot, earliest: number) {
+  const days = daysUntil(date)
+  if (!(days >= earliest && days <= 31)) throw new ServiceError(`The earliest delivery is ${inDays(earliest)}, and the latest is in 31 days. Choose another day.`)
 }
 function canMove(from: OrderStatus, to: OrderStatus) {
   if (from === 'Delivered' || from === 'Cancelled') return false

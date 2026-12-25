@@ -1,7 +1,7 @@
-import { BadgeCheck, CalendarDays, Heart, Plus, Sprout } from 'lucide-react'
+import { BadgeCheck, CalendarDays, Heart, Plus, Sprout, Truck } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useAct, useAuth, useCart, useToast, useWishlist } from '../hooks'
-import { ago, money } from '../lib/format'
+import { useAct, useAuth, useCart, useDeliveryTerms, useToast, useWishlist } from '../hooks'
+import { ago, money, shortDay } from '../lib/format'
 import { services } from '../services'
 import type { Farmer, ProductView } from '../types'
 import { Photo } from './Photo'
@@ -27,6 +27,7 @@ export function SaveButton({ p }: { p: ProductView }) {
 }
 
 export function ProductCard({ p }: { p: ProductView }) {
+  const delivery = useDeliveryTerms()
   const cart = useCart()
   const toast = useToast()
   return (
@@ -42,6 +43,7 @@ export function ProductCard({ p }: { p: ProductView }) {
         <Stars value={p.rating} count={p.ratingCount} />
         <p className="line"><Sprout size={15} aria-hidden /><Verified farm={p.farmer} /></p>
         <p className="line"><CalendarDays size={15} aria-hidden />{p.category === 'Dairy and eggs' ? 'Collected' : 'Harvested'} {ago(p.harvested)}</p>
+        {p.stock > 0 && delivery && <p className="line arrives"><Truck size={15} aria-hidden />Get it by {shortDay(delivery.arrives)}</p>}
         <div className="buy">
           <p><b>{money(p.pricePaise)}</b> <span>{per(p.unit)}</span></p>
           <button type="button" className="add" disabled={!p.stock} aria-label={`Add ${p.name} to cart`} onClick={() => { cart.add(p.id, 1, p.stock); toast(`${p.name} added to your cart`) }}><Plus size={20} /></button>

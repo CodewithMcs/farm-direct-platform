@@ -1,10 +1,10 @@
-import { RotateCcw } from 'lucide-react'
+import { RotateCcw, Truck } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { dayFromNow, SlotPicker, slotText } from '../components/SlotPicker'
+import { SlotPicker, slotText } from '../components/SlotPicker'
 import { Badge, Button, Confirm, DataTable, Dialog, Empty, Load, PageHead, Panel, Progress, Thumb, Timeline } from '../components/ui'
-import { useAct, useAuth, useCart, useFeedback, useOrder, useOrders, useProducts, useToast } from '../hooks'
-import { date, dateTime, money } from '../lib/format'
+import { useAct, useAuth, useCart, useDeliveryTerms, useFeedback, useOrder, useOrders, useProducts, useToast } from '../hooks'
+import { date, dateTime, dayFromNow, daysUntil, money, shortDay } from '../lib/format'
 import { dueDate, farmerShare } from '../lib/pricing'
 import { ordersPath } from '../lib/roles'
 import { services } from '../services'
@@ -30,7 +30,7 @@ export function OrdersPage() {
         <div className="order-cards">{orders.map((o) => (
           <Link key={o.id} to={`${base}/${o.id}`} className="order-card">
             <div className="thumbs">{o.items.slice(0, 3).map((i) => <Thumb key={i.productId} art={i.art} />)}</div>
-            <div><h3>{o.items.map((i) => i.name).join(', ')}</h3><p className="muted">{o.farmName}, {date(o.createdAt)}</p>{!['Delivered', 'Cancelled'].includes(o.status) && <Progress status={o.status} />}</div>
+            <div><h3>{o.items.map((i) => i.name).join(', ')}</h3><p className="muted">{o.farmName}, {date(o.createdAt)}</p>{!['Delivered', 'Cancelled'].includes(o.status) && <><p className="charge"><Truck size={17} aria-hidden />Arriving {o.slot ? slotText(o.slot) : shortDay(dueDate(o))}</p><Progress status={o.status} /></>}</div>
             <div className="end"><b>{money(o.totalPaise)}</b><Badge>{o.status}</Badge></div>
           </Link>
         ))}</div>
@@ -94,7 +94,7 @@ function Detail({ o }: { o: Order }) {
             <dl className="sums"><div><dt>Produce</dt><dd>{money(o.subtotalPaise)}</dd></div><div><dt>Delivery</dt><dd>{o.deliveryPaise ? money(o.deliveryPaise) : 'Free'}</dd></div><div className="total"><dt>Total</dt><dd>{money(o.totalPaise)}</dd></div>
               {user!.role === 'farmer' && <div><dt>Your share after the 8% fee</dt><dd>{money(farmerShare(o.subtotalPaise))}</dd></div>}</dl>
           </Panel>
-          <Panel title="Delivery and payment" aside={buyer && ['Placed', 'Confirmed', 'Packed'].includes(o.status) && <Button small kind="quiet" onClick={() => setMoving(true)}>Change delivery</Button>}>{o.status !== 'Cancelled' && <p><b>{o.status === 'Delivered' ? 'Delivery slot was' : 'Arriving'} {o.slot ? slotText(o.slot) : date(dueDate(o))}</b></p>}<p>{o.buyerName}<br />{o.address}, {o.city}</p><p className="row">{o.payment.method} <Badge>{o.payment.status}</Badge></p></Panel>
+          <Panel title="Delivery and payment" aside={buyer && ['Placed', 'Confirmed', 'Packed'].includes(o.status) && <Button small kind="quiet" onClick={() => setMoving(true)}>Change delivery</Button>}>{o.status !== 'Cancelled' && <p><b>{o.status === 'Delivered' ? 'Delivery slot was' : 'Arriving'} {o.slot ? slotText(o.slot) : shortDay(dueDate(o))}</b></p>}<p>{o.buyerName}<br />{o.address}, {o.city}</p><p className="row">{o.payment.method} <Badge>{o.payment.status}</Badge></p></Panel>
         </div>
         <Panel title="History" aside={<Badge>{o.status}</Badge>}><Timeline steps={steps} /></Panel>
       </div>
@@ -123,10 +123,11 @@ export function useBuyAgain() {
 export function MoveDelivery({ o, onClose }: { o: Order; onClose: () => void }) {
   const { user } = useAuth()
   const [slot, setSlot] = useState<Slot>({ date: +new Date(dueDate(o)) > Date.now() ? dueDate(o) : dayFromNow(1), window: o.slot?.window ?? WINDOWS[0] })
+  const from = Math.max(1, Math.min(daysUntil(dueDate(o)), useDeliveryTerms()?.days ?? 2))
   const save = useAct((s: Slot) => services.deliveries.reschedule(o.id, s), (s) => `Delivery moved to ${slotText(s)}`)
   return (
     <Dialog title={`Change delivery of ${o.id}`} onClose={onClose}>
-      <SlotPicker value={slot} onChange={setSlot} days={user!.role === 'business' ? 21 : 5} />
+      <SlotPicker value={slot} onChange={setSlot} from={from} count={user!.role === 'business' ? 21 : 5} />
       <div className="row end"><Button kind="quiet" onClick={onClose}>Not now</Button><Button busy={save.isPending} onClick={() => save.mutate(slot, { onSuccess: onClose })}>Save delivery</Button></div>
     </Dialog>
   )

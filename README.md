@@ -57,6 +57,8 @@ frontend/src/
   types/        domain types (money is integer paise)
 ```
 
+Delivery is charged once per farm. An admin sets the charge, the free-delivery amount and the delivery days, separately for customers and businesses. The starting values are in `lib/pricing.ts`.
+
 Every dashboard figure is calculated from orders and feedback in `lib/stats.ts` and `lib/payouts.ts`. Nothing is typed in by hand.
 
 Photos come from Unsplash's CDN under the Unsplash License. Their ids are in `components/Photo.tsx`.

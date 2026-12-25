@@ -1,5 +1,5 @@
 import {
-  BadgePercent, Boxes, CalendarClock, ClipboardList, CreditCard, FileDown, FileText, Handshake, IndianRupee, LayoutDashboard, MessageSquareText, Repeat, Sprout, Store, Truck, Users, Wheat, type LucideIcon,
+  BadgePercent, Boxes, CalendarClock, ClipboardList, CreditCard, FileDown, FileText, Handshake, IndianRupee, LayoutDashboard, MessageSquareText, PackageCheck, Repeat, Sprout, Store, Truck, Users, Wheat, type LucideIcon,
 } from 'lucide-react'
 import type { Role } from '../types'
 
@@ -21,8 +21,8 @@ export const dashNav: Record<DashRole, { title: string; items: NavItem[] }[]> = 
     { title: 'Track', items: [['orders', 'Purchase history', ClipboardList], ['deliveries', 'Delivery schedule', CalendarClock], ['invoices', 'Invoices', FileText], ['feedback', 'Feedback', MessageSquareText]] },
   ],
   admin: [
-    { title: 'Marketplace', items: [['', 'Overview', LayoutDashboard], ['orders', 'Orders', ClipboardList], ['products', 'Products', Boxes], ['deliveries', 'Deliveries', Truck]] },
-    { title: 'Money', items: [['payments', 'Payments', CreditCard], ['commissions', 'Commissions', BadgePercent], ['reports', 'Reports', FileDown]] },
+    { title: 'Marketplace', items: [['', 'Overview', LayoutDashboard], ['orders', 'Orders', ClipboardList], ['products', 'Products', Boxes], ['deliveries', 'Deliveries', PackageCheck]] },
+    { title: 'Money', items: [['payments', 'Payments', CreditCard], ['charges', 'Delivery charges', Truck], ['commissions', 'Commissions', BadgePercent], ['reports', 'Reports', FileDown]] },
     { title: 'People', items: [['farmers', 'Farmer verification', Sprout], ['users', 'Users', Users], ['feedback', 'Feedback', MessageSquareText]] },
   ],
 }

@@ -1,17 +1,18 @@
-import { BadgePercent, Download, IndianRupee, ShoppingBag, Sprout, Star, Wallet } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { BadgePercent, Download, Gift, IndianRupee, ShoppingBag, Sprout, Star, Truck, Wallet } from 'lucide-react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Bars, Columns, Split } from '../components/charts'
-import { Badge, Button, Confirm, DataTable, Kpis, Load, PageHead, Panel, Stars, Thumb } from '../components/ui'
-import { useAct, useDeliveries, useFarmers, useFeedback, useOrders, usePayments, usePayouts, useProducts, useUsers } from '../hooks'
+import { Badge, Button, Confirm, DataTable, Field, Kpis, Load, PageHead, Panel, Stars, Thumb } from '../components/ui'
+import { useAct, useDeliveries, useDeliveryRates, useFarmers, useFeedback, useOrders, usePayments, usePayouts, useProducts, useUsers } from '../hooks'
 import { downloadCsv } from '../lib/csv'
-import { date, DAY, money, moneyShort, plural } from '../lib/format'
+import { date, DAY, inDays, money, moneyShort, plural, toPaise } from '../lib/format'
 import { PAYOUT_HEAD, payoutRow } from '../lib/payouts'
 import { farmerShare, PLATFORM_FEE } from '../lib/pricing'
 import { average, change, last4, reviewsOf, totals, weekly } from '../lib/stats'
 import { roleName } from '../lib/roles'
+import { check, rateSchema, type Errors } from '../schemas'
 import { services } from '../services'
-import { CATEGORIES, ORDER_STEPS, type Farmer, type Order, type Payout, type ProductView, type User } from '../types'
+import { CATEGORIES, ORDER_STEPS, type DeliveryRate, type DeliveryRates, type Farmer, type Order, type Payout, type ProductView, type User } from '../types'
 
 const soldTo = (orders: Order[], role: Order['buyerRole']) => orders.filter((o) => o.buyerRole === role).reduce((s, o) => s + o.totalPaise, 0)
 
@@ -133,9 +134,75 @@ export function Deliveries() {
       <PageHead title="Deliveries" text="Where each order is between the farm and the buyer." />
       <Load q={useDeliveries()}>{(rows) => <Panel><DataTable rows={rows} search={(d) => `${d.id} ${d.orderId} ${d.city} ${d.farmName}`} filters={[{ label: 'Status', options: ORDER_STEPS, test: (d, v) => d.status === v }, { label: 'Partner', options: ['Kongu Cold Chain', 'Delta Express'], test: (d, v) => d.partner === v }]} empty="No deliveries match" columns={[
         { head: 'Delivery', cell: (d) => <><b>{d.id}</b><small><Link to={`/admin/orders/${d.orderId}`}>{d.orderId}</Link></small></>, sort: (d) => d.id }, { head: 'From', cell: (d) => d.farmName, sort: (d) => d.farmName }, { head: 'To', cell: (d) => d.city, sort: (d) => d.city },
-        { head: 'Partner', cell: (d) => d.partner, sort: (d) => d.partner }, { head: 'Due', cell: (d) => date(d.due), sort: (d) => d.due }, { head: 'Status', cell: (d) => <Badge>{d.status}</Badge> },
+        { head: 'Partner', cell: (d) => d.partner, sort: (d) => d.partner }, { head: 'Charge', num: true, cell: (d) => (d.chargePaise ? money(d.chargePaise) : 'Free'), sort: (d) => d.chargePaise }, { head: 'Due', cell: (d) => date(d.due), sort: (d) => d.due }, { head: 'Status', cell: (d) => <Badge>{d.status}</Badge> },
       ]} /></Panel>}</Load>
     </>
+  )
+}
+
+type RateForm = Record<'charge' | 'freeAbove' | 'days', string>
+const buyerTypes = [['customer', 'Customers'], ['business', 'Business buyers']] as const
+const toForm = (r: DeliveryRate): RateForm => ({ charge: String(r.chargePaise / 100), freeAbove: r.freeAbovePaise === null ? '' : String(r.freeAbovePaise / 100), days: String(r.days) })
+
+export function DeliveryCharges() {
+  return (
+    <>
+      <PageHead title="Delivery charges and days" text="Charged once for each farm in an order. Buyers see the charge and the delivery day before they order. Changes apply to new orders only." />
+      <Load q={useDeliveryRates()}>{(rates) => <Load q={useOrders()}>{(orders) => {
+        const good = orders.filter((o) => o.status !== 'Cancelled')
+        const charged = good.filter((o) => o.deliveryPaise > 0)
+        const points = weekly(orders, (o) => o.deliveryPaise)
+        return (
+          <>
+            <RateEditor key={JSON.stringify(rates)} rates={rates} />
+            <Kpis items={[
+              { label: 'Charged in 4 weeks', value: money(last4(points)), icon: Truck, change: change(points), trend: points.map((p) => p.value) }, { label: 'All delivery charges', value: money(add(good, (o) => o.deliveryPaise)), icon: IndianRupee, note: 'Cancelled orders left out' },
+              { label: 'Orders charged', value: String(charged.length), icon: ShoppingBag, note: `of ${plural(good.length, 'order')}` }, { label: 'Free deliveries', value: String(good.length - charged.length), icon: Gift, note: 'Reached the free amount' },
+            ]} />
+            <Panel title="Charges per week"><Columns title="Delivery charges per week" data={points} format={money} short={moneyShort} /></Panel>
+          </>
+        )
+      }}</Load>}</Load>
+    </>
+  )
+}
+
+function RateEditor({ rates }: { rates: DeliveryRates }) {
+  const [form, setForm] = useState({ customer: toForm(rates.customer), business: toForm(rates.business) })
+  const [errors, setErrors] = useState<Record<string, Errors>>({})
+  const save = useAct((r: DeliveryRates) => services.deliveries.setRates(r), 'Delivery settings saved')
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    const bad: Record<string, Errors> = {}
+    const next = structuredClone(rates)
+    for (const [key] of buyerTypes) {
+      const r = check(rateSchema, form[key])
+      if (r.ok) next[key] = { chargePaise: toPaise(r.data.charge), freeAbovePaise: r.data.freeAbove ? toPaise(r.data.freeAbove) : null, days: r.data.days }
+      else bad[key] = r.errors
+    }
+    setErrors(bad)
+    if (!Object.keys(bad).length) save.mutate(next)
+  }
+  return (
+    <form onSubmit={submit} noValidate>
+      <div className="panels">
+        {buyerTypes.map(([key, title]) => {
+          const set = (field: keyof RateForm, v: string) => setForm({ ...form, [key]: { ...form[key], [field]: v } })
+          const { chargePaise, freeAbovePaise, days } = rates[key]
+          return (
+            <Panel key={key} title={title}>
+              <p className="charge"><Truck size={18} aria-hidden />Now: {chargePaise ? money(chargePaise) : 'free'}{chargePaise > 0 && (freeAbovePaise === null ? ', never free' : `, free from ${money(freeAbovePaise)}`)}. Arrives {inDays(days)}.</p>
+              <div className="two">
+                <Field label="Charge in ₹" error={errors[key]?.charge}><input inputMode="decimal" value={form[key].charge} onChange={(e) => set('charge', e.target.value)} /></Field>
+                <Field label="Free from, in ₹" error={errors[key]?.freeAbove} hint="Leave empty to always charge."><input inputMode="decimal" value={form[key].freeAbove} onChange={(e) => set('freeAbove', e.target.value)} /></Field>
+                <Field label="Delivery takes, in days" error={errors[key]?.days} hint="The earliest day buyers can choose."><input inputMode="numeric" value={form[key].days} onChange={(e) => set('days', e.target.value)} /></Field>
+              </div>
+            </Panel>
+          )
+        })}
+      </div>
+      <div className="row end form-end"><Button type="submit" busy={save.isPending}>Save delivery settings</Button></div>
+    </form>
   )
 }
 
@@ -173,7 +240,7 @@ type Row = { id: string; cells: (string | number)[] }
 const ranges: Record<string, number> = { 'Last 7 days': 7, 'Last 30 days': 30, 'Last 60 days': 60 }
 /** Each report turns the chosen orders into rows. Money stays in paise until it is shown or exported. */
 const reports: Record<string, { about: string; head: string[]; money: number[]; build: (orders: Order[]) => Row[] }> = {
-  'Sales by farm': { about: 'What each farm sold, and what FarmDirect earned.', head: ['Farm', 'Orders', 'Produce sold', 'Commission'], money: [2, 3], build: (os) => group(os, (o) => o.farmName, (g) => { const sold = add(g, (o) => o.subtotalPaise); return [g.length, sold, sold - add(g, (o) => farmerShare(o.subtotalPaise))] }) },
+  'Sales by farm': { about: 'What each farm sold, with commission and delivery charges.', head: ['Farm', 'Orders', 'Delivery charges', 'Commission', 'Produce sold'], money: [2, 3, 4], build: (os) => group(os, (o) => o.farmName, (g) => { const sold = add(g, (o) => o.subtotalPaise); return [g.length, add(g, (o) => o.deliveryPaise), sold - add(g, (o) => farmerShare(o.subtotalPaise)), sold] }) },
   'Sales by product': { about: 'Quantity and value of every product sold.', head: ['Product', 'Orders', 'Quantity', 'Produce sold'], money: [3], build: (os) => group(os.flatMap((o) => o.items), (i) => i.name, (g) => [g.length, add(g, (i) => i.qty), add(g, (i) => i.qty * i.pricePaise)]) },
   'Sales by city': { about: 'Where orders are delivered.', head: ['City', 'Orders', 'Order value'], money: [2], build: (os) => group(os, (o) => o.city, (g) => [g.length, add(g, (o) => o.totalPaise)]) },
   'All orders': { about: 'One line for each order.', head: ['Order', 'Date', 'Buyer', 'Farm', 'Status', 'Total'], money: [5], build: (os) => os.map((o) => ({ id: o.id, cells: [o.id, date(o.createdAt), o.buyerName, o.farmName, o.status, o.totalPaise] })) },

@@ -31,6 +31,11 @@ export const productSchema = z.object({
   organic: z.boolean(),
   about: z.string().trim().min(20, 'Describe it in at least 20 characters.'),
 }).refine((p) => p.bulkPrice <= p.price, { path: ['bulkPrice'], message: 'The bulk price cannot be above the normal price.' })
+export const rateSchema = z.object({
+  charge: z.string().trim().regex(/^\d+(\.\d{1,2})?$/, 'Enter the charge in rupees, or 0.'),
+  freeAbove: z.string().trim().regex(/^(\d+(\.\d{1,2})?)?$/, 'Enter an amount in rupees, or leave it empty.').refine((v) => !v || Number(v) > 0, 'Enter an amount above 0, or leave it empty.'),
+  days: z.coerce.number({ error: 'Enter the days as a number.' }).int('Enter whole days.').min(1, 'Enter 1 to 14 days.').max(14, 'Enter 1 to 14 days.'),
+})
 export const offerSchema = z.object({ qty: whole('the weekly quantity', 1), offer: rupees('price you want') })
 
 export type Errors = Record<string, string>

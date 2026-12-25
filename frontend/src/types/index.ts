@@ -74,6 +74,15 @@ export interface OrderItem {
 export const WINDOWS = ['Morning, 6 to 10', 'Afternoon, 12 to 4', 'Evening, 5 to 8'] as const
 export interface Slot { date: string; window: (typeof WINDOWS)[number] }
 
+/** What one farm's delivery costs a buyer. `freeAbovePaise` is null when delivery is never free. */
+export interface DeliveryRate {
+  chargePaise: number
+  freeAbovePaise: number | null
+  /** Days from ordering to the earliest delivery. */
+  days: number
+}
+export type DeliveryRates = Record<'customer' | 'business', DeliveryRate>
+
 export type PayMethod = 'UPI' | 'Card' | 'Cash on delivery'
 
 export interface Order {
@@ -108,6 +117,8 @@ export interface PlaceOrderInput {
   city: string
   method: PayMethod
   slot?: Slot
+  /** The total the buyer saw. The order is refused if prices or charges have changed since. */
+  expectedPaise?: number
 }
 
 /** Produce a farmer expects to pick soon. */
@@ -190,6 +201,7 @@ export interface Delivery {
   city: string
   status: OrderStatus
   partner: string
+  chargePaise: number
   due: string
 }
 

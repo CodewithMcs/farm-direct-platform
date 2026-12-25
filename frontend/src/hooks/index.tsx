@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { dayFromNow } from '../lib/format'
+import { rateFor } from '../lib/pricing'
 import { storage } from '../lib/storage'
 import { services } from '../services'
 import type { CartLine, ProfileInput, User } from '../types'
@@ -75,7 +77,8 @@ export function useAct<A>(run: (arg: A) => Promise<unknown>, done?: string | ((a
   return useMutation({
     mutationFn: run,
     onSuccess: (_, arg) => { if (done) toast(typeof done === 'string' ? done : done(arg)); return client.invalidateQueries() },
-    onError: (e) => toast(e.message, true),
+    // Refresh after a refusal too, because it often means the screen was out of date.
+    onError: (e) => { toast(e.message, true); client.invalidateQueries() },
   })
 }
 
@@ -87,6 +90,15 @@ export const useOrders = (enabled = true) => useQuery({ queryKey: ['orders'], qu
 export const useOrder = (id: string) => useQuery({ queryKey: ['orders', id], queryFn: () => services.orders.get(id) })
 export const useRecurring = () => useQuery({ queryKey: ['recurring'], queryFn: services.orders.recurring })
 export const usePayments = () => useQuery({ queryKey: ['payments'], queryFn: services.payments.list })
+export const useDeliveryRates = () => useQuery({ queryKey: ['deliveries', 'rates'], queryFn: services.deliveries.rates })
+/** Charge and earliest delivery day for whoever is looking. Guests see customer terms. */
+export function useDeliveryTerms() {
+  const { user } = useAuth()
+  const rates = useDeliveryRates().data
+  if (!rates) return null
+  const rate = rateFor(rates, user?.role)
+  return { ...rate, arrives: dayFromNow(rate.days) }
+}
 export const useDeliveries = () => useQuery({ queryKey: ['deliveries'], queryFn: services.deliveries.list })
 export const usePayouts = () => useQuery({ queryKey: ['payouts'], queryFn: services.payments.payouts })
 export const useHarvests = () => useQuery({ queryKey: ['harvests'], queryFn: services.inventory.harvests })

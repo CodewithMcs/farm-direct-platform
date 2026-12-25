@@ -1,7 +1,7 @@
 import { DAY } from '../../lib/format'
-import { deliveryFee } from '../../lib/pricing'
+import { DEFAULT_RATES, deliveryFee } from '../../lib/pricing'
 import {
-  ORDER_STEPS, type Agreement, type Aspect, type Category, type Farmer, type Feedback, type FeedbackCategory,
+  ORDER_STEPS, type Agreement, type Aspect, type Category, type DeliveryRates, type Farmer, type Feedback, type FeedbackCategory,
   type FeedbackStatus, type Harvest, type Order, type OrderStatus, type PayMethod, type Product, type Recurring, type User, WINDOWS,
 } from '../../types'
 
@@ -15,6 +15,7 @@ export interface Db {
   feedback: Feedback[]
   harvests: Harvest[]
   wishlists: Record<string, string[]>
+  deliveryRates: DeliveryRates
   seq: number
 }
 
@@ -111,7 +112,7 @@ export function createSeed(now = Date.now()): Db {
       return { productId: p.id, name: p.name, art: p.art, unit: p.unit, qty: bulk ? p.bulkMin + Math.floor(rand() * 3) * 5 : 1 + Math.floor(rand() * 4), pricePaise: bulk ? p.bulkPricePaise : p.pricePaise }
     })
     const subtotalPaise = items.reduce((s, i) => s + i.qty * i.pricePaise, 0)
-    const deliveryPaise = deliveryFee(subtotalPaise)
+    const deliveryPaise = deliveryFee(subtotalPaise, DEFAULT_RATES[buyerRole])
     const method: PayMethod = pick(['UPI', 'UPI', 'Card', 'Cash on delivery'])
     const reached = status === 'Cancelled' ? 1 : ORDER_STEPS.indexOf(status) + 1
     const history: Order['history'] = ORDER_STEPS.slice(0, reached).map((s, i) => ({ status: s, at: new Date(+new Date(at(age)) + Math.min(i * 0.42, age * 0.9) * DAY).toISOString() }))
@@ -206,5 +207,5 @@ export function createSeed(now = Date.now()): Db {
   const harvests = [harvest('HV-1', 'p5', 2, 60), harvest('HV-2', 'p8', 3, 80), harvest('HV-3', 'p15', 4, 70), harvest('HV-4', 'p3', 5, 90), harvest('HV-5', 'p13', 8, 140), harvest('HV-6', 'p2', 12, 200), harvest('HV-7', 'p10', 24, 120)]
   const wishlists = { 'u-customer': ['p13', 'p18', 'p5'], 'u-business': ['p6'] }
 
-  return { harvests, wishlists, users, farmers, products, orders, agreements, recurring, feedback, seq: 2000 }
+  return { harvests, wishlists, deliveryRates: structuredClone(DEFAULT_RATES), users, farmers, products, orders, agreements, recurring, feedback, seq: 2000 }
 }

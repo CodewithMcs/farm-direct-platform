@@ -1,5 +1,5 @@
 import type {
-  Agreement, Delivery, Every, Farmer, Feedback, FeedbackInput, FeedbackStatus, Harvest, Order, OrderStatus, Payment,
+  Agreement, Delivery, DeliveryRates, Every, Farmer, Feedback, FeedbackInput, FeedbackStatus, Harvest, Order, OrderStatus, Payment,
   Payout, PlaceOrderInput, Product, ProductInput, ProductView, ProfileInput, Recurring, Role, Slot, User,
 } from '../types'
 
@@ -63,6 +63,10 @@ export interface DeliveryService {
   list(): Promise<Delivery[]>
   /** Buyers can move a delivery until the farm sends it out. */
   reschedule(orderId: string, slot: Slot): Promise<void>
+  /** Delivery charges, readable by anyone so guests see them before checkout. */
+  rates(): Promise<DeliveryRates>
+  /** Admin only. Applies to new orders. */
+  setRates(rates: DeliveryRates): Promise<void>
 }
 export interface WishlistService {
   list(): Promise<string[]>

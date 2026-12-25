@@ -45,7 +45,7 @@ export const apiServices: Services = {
     removeHarvest: (id) => http.delete(`/inventory/harvests/${id}`),
   },
   payments: { list: () => http.get('/payments'), payouts: () => http.get('/payments/payouts') },
-  deliveries: { list: () => http.get('/deliveries'), reschedule: (orderId, slot) => http.patch(`/deliveries/${orderId}`, slot) },
+  deliveries: { list: () => http.get('/deliveries'), reschedule: (orderId, slot) => http.patch(`/deliveries/${orderId}`, slot), rates: () => http.get('/deliveries/rates'), setRates: (rates) => http.put('/admin/delivery-rates', rates) },
   wishlist: { list: () => http.get('/wishlist'), toggle: (productId) => http.post('/wishlist/toggle', { productId }) },
   admin: {
     users: () => http.get('/admin/users'),

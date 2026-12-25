@@ -163,3 +163,41 @@ describe('wishlist, profile, harvests and delivery', () => {
     expect(payouts.every((p) => p.netPaise + p.feePaise === p.soldPaise && p.farmerId === 'f1')).toBe(true)
   })
 })
+
+describe('delivery charges', () => {
+  const place = (qty: number, expectedPaise?: number, lines = [{ productId: 'p1', qty }]) => s.orders.place({ lines, address: '1 Test Street', city: 'Chennai', method: 'UPI', expectedPaise })
+  it('charges customers until the free amount', async () => {
+    await as('customer')
+    expect((await place(11))[0].deliveryPaise).toBe(4000) // 11 x 42 = 462
+    expect((await place(12))[0].deliveryPaise).toBe(0) // 12 x 42 = 504
+  })
+  it('uses the business rate, once per farm', async () => {
+    await as('business')
+    const made = await place(0, undefined, [{ productId: 'p1', qty: 1 }, { productId: 'p6', qty: 1 }])
+    expect(made.map((o) => o.deliveryPaise)).toEqual([15000, 15000])
+  })
+  it('lets only admins change charges, and leaves old orders alone', async () => {
+    const rates = { customer: { chargePaise: 6000, freeAbovePaise: null, days: 4 }, business: { chargePaise: 0, freeAbovePaise: null, days: 1 } }
+    await as('customer')
+    const [old] = await place(1)
+    await expect(s.deliveries.setRates(rates)).rejects.toThrow('access')
+    await as('admin')
+    await s.deliveries.setRates(rates)
+    await as('customer')
+    expect((await place(100))[0].deliveryPaise).toBe(6000)
+    expect((await s.orders.get(old.id)).deliveryPaise).toBe(4000)
+  })
+  it('does not accept a delivery day sooner than the farm can manage', async () => {
+    const on = (n: number) => s.orders.place({ lines: [{ productId: 'p1', qty: 1 }], address: '1 Test Street', city: 'Chennai', method: 'UPI', slot: { date: new Date(Date.now() + n * 86_400_000).toISOString(), window: 'Morning, 6 to 10' } })
+    await as('customer')
+    await expect(on(1)).rejects.toThrow('earliest delivery is in 2 days')
+    expect((await on(2))[0].slot).toBeDefined()
+  })
+  it('refuses an order when the total is not what the buyer saw, and keeps the stock', async () => {
+    await as('customer')
+    const before = (await s.products.get('p1')).stock
+    await expect(place(1, 4200)).rejects.toThrow('just changed')
+    expect((await s.products.get('p1')).stock).toBe(before)
+    expect((await place(1, 8200))[0].totalPaise).toBe(8200)
+  })
+})
