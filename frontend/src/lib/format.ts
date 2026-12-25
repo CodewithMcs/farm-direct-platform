@@ -1,0 +1,24 @@
+const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2, minimumFractionDigits: 0 })
+const inrShort = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', notation: 'compact', maximumFractionDigits: 1 })
+const day = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+const dayTime = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+
+export const DAY = 86_400_000
+export const money = (paise: number) => inr.format(paise / 100)
+export const moneyShort = (paise: number) => (paise >= 1_000_000 ? inrShort.format(paise / 100) : inr.format(Math.round(paise / 100)))
+export const date = (iso: string) => day.format(new Date(iso))
+export const dateTime = (iso: string) => dayTime.format(new Date(iso))
+export const toPaise = (rupees: string | number) => Math.round(Number(rupees) * 100)
+
+export function ago(iso: string) {
+  const days = Math.floor((Date.now() - +new Date(iso)) / DAY)
+  return days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`
+}
+export const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
+/** "Ananya Iyer" -> "Ananya I." so public pages never show a buyer's full name. */
+export const maskName = (name: string) => {
+  const [first, last] = name.split(' ')
+  return last ? `${first} ${last[0]}.` : first
+}
+/** "180 kg", but "18 × 250 g" when the unit already starts with a number. */
+export const amount = (n: number, unit: string) => (/^\d/.test(unit) ? `${n} × ${unit}` : `${n} ${unit}`)
