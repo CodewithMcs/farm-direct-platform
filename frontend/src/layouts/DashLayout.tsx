@@ -1,13 +1,12 @@
-import { Bell, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search, Store, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Bell, LogOut, Menu, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Search, Store, X } from 'lucide-react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Loading } from '../components/ui'
 import { useAgreements, useAuth, useFeedback, useOrders, useProducts } from '../hooks'
 import { plural } from '../lib/format'
-import { dashNav, ordersPath } from '../lib/roles'
+import { dashNav, dashTabs, ordersPath, profilePath, roleName, type DashRole } from '../lib/roles'
 import type { Role } from '../types'
 import { DemoBar, Logo } from './shared'
-
-const roleName: Record<Role, string> = { admin: 'Admin', farmer: 'Farmer', business: 'Business buyer', customer: 'Customer' }
 
 export function DashLayout() {
   const { user, logout } = useAuth()
@@ -16,7 +15,7 @@ export function DashLayout() {
   const [open, setOpen] = useState(false)
   const [slim, setSlim] = useState(false)
   useEffect(() => setOpen(false), [pathname])
-  const role = user!.role as Exclude<Role, 'customer'>
+  const role = user!.role as DashRole
   return (
     <div className={`dash ${slim ? 'slim' : ''} ${open ? 'open' : ''}`}>
       <aside>
@@ -38,10 +37,14 @@ export function DashLayout() {
           <GlobalSearch role={role} />
           <Link to="/shop" className="icon not-phone" aria-label="Go to the shop" title="Go to the shop"><Store size={20} /></Link>
           <Alerts role={role} />
-          <div className="me"><b>{user!.name}</b><span>{roleName[role]}</span></div>
+          <Link to={profilePath(role)} className="me" aria-label={`Profile of ${user!.name}`}><i>{user!.name[0]}</i><span><b>{user!.name}</b>{roleName[role]}</span></Link>
           <button type="button" className="icon" aria-label="Log out" title="Log out" onClick={() => logout().then(() => go('/login'))}><LogOut size={20} /></button>
         </header>
-        <main><Outlet /></main>
+        <main><Suspense fallback={<Loading />}><Outlet /></Suspense></main>
+        <nav className="tabbar" aria-label="Quick links">
+          {dashTabs[role].map(([path, label, Icon]) => <NavLink key={path} end={!path} to={`/${role}${path && `/${path}`}`}><Icon size={21} aria-hidden />{label}</NavLink>)}
+          <button type="button" onClick={() => setOpen(true)}><MoreHorizontal size={21} aria-hidden />More</button>
+        </nav>
       </div>
     </div>
   )

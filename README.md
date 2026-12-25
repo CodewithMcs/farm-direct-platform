@@ -4,6 +4,13 @@ A farmer-to-consumer marketplace for customers, business buyers, farmers and adm
 
 **Status:** the frontend works as a demo with built-in sample data. The backend (Node.js, Express, Sequelize, PostgreSQL) has not been built yet. Farms, people, reviews and payments in the demo are made up, and no real payment is taken.
 
+| Role | What it covers |
+| --- | --- |
+| Customer | Marketplace, wishlist, cart, delivery slot, checkout, order tracking, reviews, profile |
+| Farmer | Sales, produce and stock, harvest plan, orders, price requests, payouts, feedback |
+| Business | Wholesale catalogue, price agreements, recurring orders, delivery schedule, invoices |
+| Admin | Analytics, users, farmer verification, products, commissions, reports, feedback |
+
 ## Run it
 
 Needs Node.js 22 or later.
@@ -18,7 +25,7 @@ npm run dev
 | Command | What it does |
 | --- | --- |
 | `npm run build` | Checks types and builds to `dist/` |
-| `npm test` | Tests logins, permissions, stock, price agreements and feedback rules |
+| `npm test` | Tests logins, permissions, stock, price agreements, payouts, delivery and feedback rules |
 
 ## Demo accounts
 
@@ -39,7 +46,8 @@ Demo changes are saved in the visitor's own browser. To see an order as both the
 frontend/src/
   pages/        one file or folder per area
   layouts/      shop frame and dashboard frame
-  components/   shared design system, charts, illustrations
+  components/   shared design system, charts, photos with drawn fallbacks
+  styles/       base.css (tokens, controls), shop.css, dashboard.css
   hooks/        session, cart, toasts, React Query hooks
   schemas/      Zod form validation
   services/
@@ -48,6 +56,10 @@ frontend/src/
     api/           HTTP version for the backend
   types/        domain types (money is integer paise)
 ```
+
+Every dashboard figure is calculated from orders and feedback in `lib/stats.ts` and `lib/payouts.ts`. Nothing is typed in by hand.
+
+Photos come from Unsplash's CDN under the Unsplash License. Their ids are in `components/Photo.tsx`.
 
 ## Connect the backend later
 

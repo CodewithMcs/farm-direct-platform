@@ -1,6 +1,6 @@
 import type {
-  Agreement, Delivery, Every, Farmer, Feedback, FeedbackInput, FeedbackStatus, Order, OrderStatus, Payment,
-  PlaceOrderInput, Product, ProductInput, ProductView, Recurring, Role, User,
+  Agreement, Delivery, Every, Farmer, Feedback, FeedbackInput, FeedbackStatus, Harvest, Order, OrderStatus, Payment,
+  Payout, PlaceOrderInput, Product, ProductInput, ProductView, ProfileInput, Recurring, Role, Slot, User,
 } from '../types'
 
 /**
@@ -14,6 +14,7 @@ export interface AuthService {
   current(): Promise<User | null>
   login(email: string, password: string): Promise<User>
   logout(): Promise<void>
+  updateProfile(input: ProfileInput): Promise<User>
   /** Empty outside demo mode. */
   demoAccounts(): DemoAccount[]
 }
@@ -46,9 +47,27 @@ export interface PricingService {
   decline(id: string): Promise<void>
   counter(id: string, offerPaise: number): Promise<void>
 }
-export interface InventoryService { setStock(productId: string, stock: number): Promise<void> }
-export interface PaymentService { list(): Promise<Payment[]> }
-export interface DeliveryService { list(): Promise<Delivery[]> }
+export interface InventoryService {
+  setStock(productId: string, stock: number): Promise<void>
+  /** Upcoming harvests of every farm, soonest first. */
+  harvests(): Promise<Harvest[]>
+  addHarvest(productId: string, date: string, qty: number): Promise<void>
+  removeHarvest(id: string): Promise<void>
+}
+export interface PaymentService {
+  list(): Promise<Payment[]>
+  /** Own payouts for farmers, every farm's for admins. */
+  payouts(): Promise<Payout[]>
+}
+export interface DeliveryService {
+  list(): Promise<Delivery[]>
+  /** Buyers can move a delivery until the farm sends it out. */
+  reschedule(orderId: string, slot: Slot): Promise<void>
+}
+export interface WishlistService {
+  list(): Promise<string[]>
+  toggle(productId: string): Promise<boolean>
+}
 export interface AdminService {
   users(): Promise<User[]>
   setUserActive(id: string, active: boolean): Promise<void>
@@ -76,6 +95,7 @@ export interface Services {
   inventory: InventoryService
   payments: PaymentService
   deliveries: DeliveryService
+  wishlist: WishlistService
   admin: AdminService
   feedback: FeedbackService
 }

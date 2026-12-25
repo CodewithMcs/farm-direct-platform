@@ -10,7 +10,10 @@ export interface User {
   farmerId?: string
   active: boolean
   joined: string
+  phone?: string
+  address?: string
 }
+export type ProfileInput = Pick<User, 'name' | 'city'> & { phone: string; address: string }
 
 export interface Farmer {
   id: string
@@ -68,6 +71,9 @@ export interface OrderItem {
   pricePaise: number
 }
 
+export const WINDOWS = ['Morning, 6 to 10', 'Afternoon, 12 to 4', 'Evening, 5 to 8'] as const
+export interface Slot { date: string; window: (typeof WINDOWS)[number] }
+
 export type PayMethod = 'UPI' | 'Card' | 'Cash on delivery'
 
 export interface Order {
@@ -86,6 +92,8 @@ export interface Order {
   address: string
   city: string
   createdAt: string
+  /** When the buyer wants it. Older demo orders may not have one. */
+  slot?: Slot
   history: { status: OrderStatus; at: string }[]
 }
 
@@ -99,6 +107,34 @@ export interface PlaceOrderInput {
   address: string
   city: string
   method: PayMethod
+  slot?: Slot
+}
+
+/** Produce a farmer expects to pick soon. */
+export interface Harvest {
+  id: string
+  farmerId: string
+  farmName: string
+  productId: string
+  productName: string
+  art: string
+  unit: string
+  date: string
+  qty: number
+}
+
+/** One farm's earnings for one Monday-to-Sunday week. */
+export interface Payout {
+  id: string
+  farmerId: string
+  farmName: string
+  weekStart: string
+  payOn: string
+  orders: number
+  soldPaise: number
+  feePaise: number
+  netPaise: number
+  status: 'Simulated paid' | 'Upcoming'
 }
 
 export type AgreementStatus = 'Requested' | 'Countered' | 'Accepted' | 'Declined'

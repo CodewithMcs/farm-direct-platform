@@ -1,10 +1,11 @@
-const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2, minimumFractionDigits: 0 })
+const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })
+const inrPaise = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
 const inrShort = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', notation: 'compact', maximumFractionDigits: 1 })
 const day = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 const dayTime = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 
 export const DAY = 86_400_000
-export const money = (paise: number) => inr.format(paise / 100)
+export const money = (paise: number) => (paise % 100 ? inrPaise : inr).format(paise / 100)
 export const moneyShort = (paise: number) => (paise >= 1_000_000 ? inrShort.format(paise / 100) : inr.format(Math.round(paise / 100)))
 export const date = (iso: string) => day.format(new Date(iso))
 export const dateTime = (iso: string) => dayTime.format(new Date(iso))

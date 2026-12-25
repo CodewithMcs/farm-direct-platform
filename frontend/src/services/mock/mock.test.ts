@@ -125,3 +125,41 @@ describe('feedback', () => {
     expect((await s.feedback.list()).find((x) => x.id === f.id)).toMatchObject({ rating: 3, status: 'Under review' })
   })
 })
+
+describe('wishlist, profile, harvests and delivery', () => {
+  const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString()
+  it('saves and removes wishlist items per person', async () => {
+    await as('customer')
+    expect(await s.wishlist.toggle('p1')).toBe(true)
+    expect(await s.wishlist.list()).toContain('p1')
+    await as('business')
+    expect(await s.wishlist.list()).not.toContain('p1')
+  })
+  it('keeps profile changes', async () => {
+    await as('customer')
+    await s.auth.updateProfile({ name: 'Ananya R', city: 'Chennai', phone: '9000000000', address: '2 New Street' })
+    expect((await s.auth.current())?.address).toBe('2 New Street')
+  })
+  it('lets farmers plan only their own future harvests', async () => {
+    await as('farmer')
+    await s.inventory.addHarvest('p1', inDays(3), 40)
+    expect((await s.inventory.harvests()).some((h) => h.productId === 'p1' && h.qty === 40)).toBe(true)
+    await expect(s.inventory.addHarvest('p6', inDays(3), 40)).rejects.toThrow('your own')
+    await expect(s.inventory.addHarvest('p1', inDays(-3), 40)).rejects.toThrow('after today')
+  })
+  it('moves a delivery until it leaves the farm', async () => {
+    await as('business')
+    const [o] = await order(1)
+    await s.deliveries.reschedule(o.id, { date: inDays(5), window: 'Morning, 6 to 10' })
+    expect((await s.orders.get(o.id)).slot?.window).toBe('Morning, 6 to 10')
+    const sent = (await s.orders.list()).find((x) => x.status === 'Out for delivery')!
+    await expect(s.deliveries.reschedule(sent.id, { date: inDays(5), window: 'Morning, 6 to 10' })).rejects.toThrow('already left')
+  })
+  it('makes payouts add up to delivered sales less the fee', async () => {
+    await as('farmer')
+    const sold = (await s.orders.list()).filter((o) => o.status === 'Delivered').reduce((n, o) => n + o.subtotalPaise, 0)
+    const payouts = await s.payments.payouts()
+    expect(payouts.reduce((n, p) => n + p.soldPaise, 0)).toBe(sold)
+    expect(payouts.every((p) => p.netPaise + p.feePaise === p.soldPaise && p.farmerId === 'f1')).toBe(true)
+  })
+})

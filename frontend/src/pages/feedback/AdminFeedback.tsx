@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Bars, Columns } from '../../components/charts'
 import { Badge, Button, DataTable, Dialog, Field, Kpis, Load, PageHead, Panel, Stars } from '../../components/ui'
 import { useAct, useFeedback, useSupportStaff, useToast } from '../../hooks'
+import { downloadCsv } from '../../lib/csv'
 import { date, DAY, dateTime } from '../../lib/format'
 import { average, reviewsOf, starCounts, totals } from '../../lib/stats'
 import { services } from '../../services'
@@ -12,22 +13,14 @@ import { FeedbackStory, kindLabel } from './shared'
 
 const periods: Record<string, number> = { 'Last 7 days': 7, 'Last 30 days': 30, 'Last 60 days': 60 }
 
-function toCsv(items: Feedback[]) {
-  // A leading = + - or @ would run as a formula in a spreadsheet, so those cells get a quote in front.
-  const cell = (v: unknown) => `"${String(v ?? '').replace(/^([=+\-@])/, "'$1").replaceAll('"', '""')}"`
-  const rows = items.map((f) => [f.id, kindLabel[f.kind], f.createdAt, f.userName, f.farmName, f.orderId, f.category, f.rating, f.status, f.assignee, f.comment])
-  return [['ID', 'Type', 'Date', 'Customer', 'Farm', 'Order', 'Category', 'Rating', 'Status', 'Assigned to', 'Comment'], ...rows].map((r) => r.map(cell).join(',')).join('\n')
-}
-
 export function AdminFeedback() {
   const q = useFeedback()
   const toast = useToast()
   const [openId, setOpenId] = useState<string | null>(null)
   const open = q.data?.find((f) => f.id === openId)
   const exportCsv = () => {
-    const url = URL.createObjectURL(new Blob(['\ufeff' + toCsv(q.data ?? [])], { type: 'text/csv' }))
-    Object.assign(document.createElement('a'), { href: url, download: 'feedback-report.csv' }).click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    downloadCsv('feedback-report', ['ID', 'Type', 'Date', 'Customer', 'Farm', 'Order', 'Category', 'Rating', 'Status', 'Assigned to', 'Comment'],
+      (q.data ?? []).map((f) => [f.id, kindLabel[f.kind], f.createdAt, f.userName, f.farmName, f.orderId, f.category, f.rating, f.status, f.assignee, f.comment]))
     toast('Feedback report exported')
   }
   return (

@@ -1,6 +1,7 @@
-import { amount, maskName } from '../../lib/format'
-import { deliveryFee, unitPrice } from '../../lib/pricing'
-import { ORDER_STEPS, type Agreement, type Order, type OrderStatus, type Product, type ProductView, type Role } from '../../types'
+import { amount, DAY, maskName } from '../../lib/format'
+import { buildPayouts } from '../../lib/payouts'
+import { deliveryFee, dueDate, unitPrice } from '../../lib/pricing'
+import { ORDER_STEPS, type Agreement, type Order, type OrderStatus, type Product, type ProductView, type Role, type Slot } from '../../types'
 import type { Services } from '../contracts'
 import { ServiceError } from '../errors'
 import { demoAccounts } from './accounts'
@@ -54,6 +55,13 @@ export const mockServices: Services = {
       return user
     }),
     logout: () => respond(() => session.end()),
+    updateProfile: (input) => respond(() => {
+      const user = requireUser()
+      if (input.name.trim().length < 2) throw new ServiceError('Enter your name.')
+      Object.assign(user, input, { name: input.name.trim() })
+      commit()
+      return user
+    }),
     demoAccounts: () => demoAccounts,
   },
   products: {
@@ -100,9 +108,10 @@ export const mockServices: Services = {
   orders: {
     list: () => respond(visibleOrders),
     get: (id) => respond(() => found(visibleOrders().find((o) => o.id === id), 'order')),
-    place: ({ lines, address, city, method }) => respond(() => {
+    place: ({ lines, address, city, method, slot }) => respond(() => {
       const user = requireUser('customer', 'business')
       if (!lines.length) throw new ServiceError('Your cart is empty.')
+      if (slot) checkSlot(slot)
       const rows = lines.map((l) => ({ p: product(l.productId), qty: l.qty }))
       // Check everything before changing anything, so a failed checkout leaves stock untouched.
       for (const { p, qty } of rows) {
@@ -121,7 +130,7 @@ export const mockServices: Services = {
         return {
           id: nextId('FD'), buyerId: user.id, buyerName: user.name, buyerRole: user.role as 'customer' | 'business', farmerId,
           farmName: db().farmers.find((f) => f.id === farmerId)!.farm, items, subtotalPaise, deliveryPaise, totalPaise: subtotalPaise + deliveryPaise,
-          status: 'Placed', address, city, createdAt: now(), history: [{ status: 'Placed', at: now() }],
+          status: 'Placed', address, city, slot, createdAt: now(), history: [{ status: 'Placed', at: now() }],
           payment: { method, status: method === 'Cash on delivery' ? 'Due on delivery' : 'Simulated paid' },
         }
       })
@@ -195,17 +204,53 @@ export const mockServices: Services = {
       p.stock = stock
       commit()
     }),
+    harvests: () => respond(() => db().harvests.filter((h) => +new Date(h.date) > Date.now() - DAY).sort((a, b) => a.date.localeCompare(b.date))),
+    addHarvest: (productId, date, qty) => respond(() => {
+      const user = requireUser('farmer')
+      const p = product(productId)
+      if (p.farmerId !== user.farmerId) throw new ServiceError('You can only plan harvests of your own produce.')
+      if (!Number.isInteger(qty) || qty < 1) throw new ServiceError('Enter a whole quantity.')
+      if (!(+new Date(date) > Date.now())) throw new ServiceError('Choose a date after today.')
+      db().harvests.push({ id: nextId('HV'), farmerId: p.farmerId, farmName: view(p).farmer.farm, productId, productName: p.name, art: p.art, unit: p.unit, date, qty })
+      commit()
+    }),
+    removeHarvest: (id) => respond(() => {
+      const user = requireUser('farmer')
+      const h = found(db().harvests.find((x) => x.id === id && x.farmerId === user.farmerId), 'harvest')
+      db().harvests = db().harvests.filter((x) => x !== h)
+      commit()
+    }),
   },
   payments: {
     list: () => respond(() => visibleOrders().map((o) => ({
       id: o.id.replace('FD', 'PAY'), orderId: o.id, payer: o.buyerName, farmName: o.farmName, amountPaise: o.totalPaise, method: o.payment.method, status: o.payment.status, at: o.createdAt,
     }))),
+    payouts: () => respond(() => { requireUser('farmer', 'admin'); return buildPayouts(visibleOrders()) }),
   },
   deliveries: {
     list: () => respond(() => visibleOrders().filter((o) => o.status !== 'Cancelled').map((o) => ({
       id: o.id.replace('FD', 'DL'), orderId: o.id, farmName: o.farmName, city: o.city, status: o.status,
-      partner: Number(o.id.slice(3)) % 2 ? 'Kongu Cold Chain' : 'Delta Express', due: new Date(+new Date(o.createdAt) + 2 * 86_400_000).toISOString(),
+      partner: Number(o.id.slice(3)) % 2 ? 'Kongu Cold Chain' : 'Delta Express', due: dueDate(o),
     }))),
+    reschedule: (orderId, slot) => respond(() => {
+      const user = requireUser('customer', 'business')
+      const o = found(db().orders.find((x) => x.id === orderId && x.buyerId === user.id), 'order')
+      if (!['Placed', 'Confirmed', 'Packed'].includes(o.status)) throw new ServiceError('This order has already left the farm, so its delivery cannot be moved.')
+      checkSlot(slot)
+      o.slot = slot
+      commit()
+    }),
+  },
+  wishlist: {
+    list: () => respond(() => db().wishlists[requireUser('customer', 'business').id] ?? []),
+    toggle: (productId) => respond(() => {
+      const user = requireUser('customer', 'business')
+      const list = db().wishlists[user.id] ?? []
+      const adding = !list.includes(product(productId).id)
+      db().wishlists[user.id] = adding ? [productId, ...list] : list.filter((x) => x !== productId)
+      commit()
+      return adding
+    }),
   },
   admin: {
     users: () => respond(() => { requireUser('admin'); return db().users }),
@@ -220,6 +265,10 @@ export const mockServices: Services = {
   feedback: mockFeedback,
 }
 
+function checkSlot({ date }: Slot) {
+  const days = (+new Date(date) - Date.now()) / DAY
+  if (!(days > 0 && days < 32)) throw new ServiceError('Choose a delivery day from tomorrow up to 30 days ahead.')
+}
 function canMove(from: OrderStatus, to: OrderStatus) {
   if (from === 'Delivered' || from === 'Cancelled') return false
   if (to === 'Cancelled') return from === 'Placed' || from === 'Confirmed'

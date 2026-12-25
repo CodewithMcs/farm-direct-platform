@@ -147,33 +147,3 @@ export function ProduceArt({ name, title, ...rest }: { name: string; title?: str
     </svg>
   )
 }
-
-const Crate = ({ x, y, w, items }: { x: number; y: number; w: number; items: string[] }) => (
-  <g transform={`translate(${x} ${y})`}>
-    <path d={`M6-8h${w - 12}v20H6Z`} fill="#4a3018" />
-    {items.map((n, i) => <ProduceArt key={i} name={n} x={i * ((w - 92) / Math.max(items.length - 1, 1)) - 4} y={-74} width={100} height={100} />)}
-    {[0, 1, 2].map((i) => <rect key={i} y={i * 25} width={w} height="21" rx="2" fill={['#d0a064', '#c39254', '#b58446'][i]} />)}
-    <rect x="8" width="12" height="71" fill="#a87638" /><rect x={w - 20} width="12" height="71" fill="#a87638" />
-  </g>
-)
-
-/** The home page picture: field rows running to the hills, with the morning's crates in front. */
-export function HarvestScene() {
-  return (
-    <svg className="scene" viewBox="0 0 760 560" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Crates of mangoes, tomatoes, carrots and greens at the edge of a ploughed field at sunrise">
-      <rect width="760" height="560" fill="#f7d98b" />
-      <circle cx="520" cy="190" r="74" fill="#fdf1c9" />
-      <path d="M0 230Q130 130 270 200T540 190 760 160V420H0Z" fill="#8bbf6a" />
-      <path d="M0 270Q180 200 360 256T760 226V430H0Z" fill="#559a47" />
-      <path d="M0 300Q380 262 760 300V560H0Z" fill="#2f7038" />
-      <g stroke="#7cb950" strokeWidth="9" strokeDasharray="3 13" strokeLinecap="round">
-        {[-520, -330, -180, -60, 60, 180, 330, 520].map((d) => <path key={d} d={`M${380 + d * 0.16} 292L${380 + d * 1.5} 560`} />)}
-      </g>
-      <g transform="translate(96 214)"><path d="M0 34h74v42H0Z" fill="#fff6dd" /><path d="M-10 38 37 4l47 34Z" fill="#b4552f" /><path d="M29 48h18v28H29Z" fill="#6b4a2f" /></g>
-      <g transform="translate(636 150)"><path d="M0 150C6 90-6 50 8 0" stroke="#6b4a2f" strokeWidth="9" fill="none" />{[-160, -120, -60, -20, 20, 200].map((r) => <path key={r} transform={`translate(8 0) rotate(${r})`} d="M0 0Q34-22 76 6 36-4 0 0Z" fill="#1f5a2e" />)}</g>
-      <Crate x={18} y={386} w={226} items={['spinach', 'carrot', 'herbs']} />
-      <Crate x={516} y={386} w={226} items={['brinjal', 'onion', 'chilli']} />
-      <Crate x={204} y={456} w={352} items={['mango', 'tomato', 'guava', 'banana', 'tomato']} />
-    </svg>
-  )
-}

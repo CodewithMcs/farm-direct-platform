@@ -1,24 +1,34 @@
-import { BarChart3, Boxes, ClipboardList, CreditCard, FileText, Handshake, IndianRupee, LayoutDashboard, MessageSquareText, Repeat, Search, Sprout, Truck, Users, type LucideIcon } from 'lucide-react'
+import {
+  BadgePercent, Boxes, CalendarClock, ClipboardList, CreditCard, FileDown, FileText, Handshake, IndianRupee, LayoutDashboard, MessageSquareText, Repeat, Sprout, Store, Truck, Users, Wheat, type LucideIcon,
+} from 'lucide-react'
 import type { Role } from '../types'
 
 export const homeFor: Record<Role, string> = { admin: '/admin', farmer: '/farmer', business: '/business', customer: '/shop' }
+export const roleName: Record<Role, string> = { admin: 'Admin', farmer: 'Farmer', business: 'Business buyer', customer: 'Customer' }
 export const ordersPath = (role: Role) => (role === 'customer' ? '/orders' : `/${role}/orders`)
-export const feedbackPath = (role: Role) => (role === 'customer' ? '/feedback' : `/${role}/feedback`)
+export const profilePath = (role: Role) => (role === 'customer' ? '/profile' : `/${role}/profile`)
 
-type NavGroup = { title: string; items: [path: string, label: string, icon: LucideIcon][] }
-export const dashNav: Record<Exclude<Role, 'customer'>, NavGroup[]> = {
+type NavItem = [path: string, label: string, icon: LucideIcon]
+export type DashRole = Exclude<Role, 'customer'>
+export const dashNav: Record<DashRole, { title: string; items: NavItem[] }[]> = {
   farmer: [
-    { title: 'Farm', items: [['', 'Overview', LayoutDashboard], ['produce', 'Produce and stock', Sprout], ['orders', 'Orders', ClipboardList]] },
-    { title: 'Money', items: [['prices', 'Price requests', Handshake], ['earnings', 'Earnings', IndianRupee]] },
+    { title: 'Farm', items: [['', 'Overview', LayoutDashboard], ['orders', 'Orders', ClipboardList], ['produce', 'Produce and stock', Sprout], ['harvests', 'Harvest plan', Wheat]] },
+    { title: 'Money', items: [['prices', 'Price requests', Handshake], ['earnings', 'Earnings and payouts', IndianRupee]] },
     { title: 'Customers', items: [['feedback', 'Feedback', MessageSquareText]] },
   ],
   business: [
-    { title: 'Buy', items: [['', 'Overview', LayoutDashboard], ['source', 'Find produce', Search], ['prices', 'Price agreements', Handshake], ['recurring', 'Recurring orders', Repeat]] },
-    { title: 'Records', items: [['orders', 'Orders', ClipboardList], ['invoices', 'Invoices', FileText], ['feedback', 'Feedback', MessageSquareText]] },
+    { title: 'Buy', items: [['', 'Overview', LayoutDashboard], ['source', 'Wholesale catalogue', Store], ['prices', 'Price agreements', Handshake], ['recurring', 'Recurring orders', Repeat]] },
+    { title: 'Track', items: [['orders', 'Purchase history', ClipboardList], ['deliveries', 'Delivery schedule', CalendarClock], ['invoices', 'Invoices', FileText], ['feedback', 'Feedback', MessageSquareText]] },
   ],
   admin: [
-    { title: 'Marketplace', items: [['', 'Overview', BarChart3], ['orders', 'Orders', ClipboardList], ['deliveries', 'Deliveries', Truck], ['payments', 'Payments', CreditCard]] },
-    { title: 'People and produce', items: [['farmers', 'Farmers', Sprout], ['buyers', 'Buyers', Users], ['products', 'Products', Boxes]] },
-    { title: 'Support', items: [['feedback', 'Feedback', MessageSquareText]] },
+    { title: 'Marketplace', items: [['', 'Overview', LayoutDashboard], ['orders', 'Orders', ClipboardList], ['products', 'Products', Boxes], ['deliveries', 'Deliveries', Truck]] },
+    { title: 'Money', items: [['payments', 'Payments', CreditCard], ['commissions', 'Commissions', BadgePercent], ['reports', 'Reports', FileDown]] },
+    { title: 'People', items: [['farmers', 'Farmer verification', Sprout], ['users', 'Users', Users], ['feedback', 'Feedback', MessageSquareText]] },
   ],
+}
+/** The four most-used pages, shown in the bottom bar on phones. */
+export const dashTabs: Record<DashRole, NavItem[]> = {
+  farmer: [['', 'Overview', LayoutDashboard], ['orders', 'Orders', ClipboardList], ['produce', 'Produce', Sprout], ['earnings', 'Earnings', IndianRupee]],
+  business: [['', 'Overview', LayoutDashboard], ['source', 'Catalogue', Store], ['orders', 'Orders', ClipboardList], ['deliveries', 'Schedule', CalendarClock]],
+  admin: [['', 'Overview', LayoutDashboard], ['orders', 'Orders', ClipboardList], ['farmers', 'Farmers', Sprout], ['feedback', 'Feedback', MessageSquareText]],
 }

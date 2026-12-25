@@ -1,14 +1,19 @@
-import { IndianRupee, ShoppingBag, Sprout, Star } from 'lucide-react'
-import { useState } from 'react'
+import { BadgePercent, Download, IndianRupee, ShoppingBag, Sprout, Star, Wallet } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Bars, Columns } from '../components/charts'
+import { Bars, Columns, Split } from '../components/charts'
 import { Badge, Button, Confirm, DataTable, Kpis, Load, PageHead, Panel, Stars, Thumb } from '../components/ui'
-import { useAct, useDeliveries, useFarmers, useFeedback, useOrders, usePayments, useProducts, useUsers } from '../hooks'
-import { date, money, moneyShort } from '../lib/format'
-import { PLATFORM_FEE } from '../lib/pricing'
+import { useAct, useDeliveries, useFarmers, useFeedback, useOrders, usePayments, usePayouts, useProducts, useUsers } from '../hooks'
+import { downloadCsv } from '../lib/csv'
+import { date, DAY, money, moneyShort, plural } from '../lib/format'
+import { PAYOUT_HEAD, payoutRow } from '../lib/payouts'
+import { farmerShare, PLATFORM_FEE } from '../lib/pricing'
 import { average, change, last4, reviewsOf, totals, weekly } from '../lib/stats'
+import { roleName } from '../lib/roles'
 import { services } from '../services'
-import { CATEGORIES, ORDER_STEPS, type Farmer, type ProductView, type User } from '../types'
+import { CATEGORIES, ORDER_STEPS, type Farmer, type Order, type Payout, type ProductView, type User } from '../types'
+
+const soldTo = (orders: Order[], role: Order['buyerRole']) => orders.filter((o) => o.buyerRole === role).reduce((s, o) => s + o.totalPaise, 0)
 
 export function Overview() {
   const farmers = useFarmers()
@@ -16,7 +21,7 @@ export function Overview() {
   const products = useProducts()
   return (
     <>
-      <PageHead title="Marketplace overview" text="Sales, orders and anything that needs you." />
+      <PageHead title="Marketplace overview" text="Worked out live from the orders and feedback on the platform."><Link className="btn quiet" to="reports">Open reports</Link></PageHead>
       <Load q={useOrders()}>{(orders) => {
         const sales = weekly(orders, (o) => o.totalPaise)
         const counts = weekly(orders, () => 1)
@@ -27,17 +32,17 @@ export function Overview() {
         return (
           <>
             <Kpis items={[
-              { label: 'Sales in 4 weeks', value: moneyShort(last4(sales)), icon: IndianRupee, change: change(sales) }, { label: 'Orders in 4 weeks', value: String(last4(counts)), icon: ShoppingBag, change: change(counts) },
+              { label: 'Sales in 4 weeks', value: moneyShort(last4(sales)), icon: IndianRupee, change: change(sales), trend: sales.map((x) => x.value) }, { label: 'Orders in 4 weeks', value: String(last4(counts)), icon: ShoppingBag, change: change(counts), trend: counts.map((x) => x.value) },
               { label: 'Verified farms', value: String((farmers.data?.length ?? 0) - unverified.length), icon: Sprout, note: `${unverified.length} waiting for a check` },
               { label: 'Average rating', value: average(reviewsOf(feedback.data ?? []).map((f) => f.rating)).toFixed(1), icon: Star, note: `${reviewsOf(feedback.data ?? []).length} product reviews` },
             ]} />
             <div className="panels wide-first">
-              <Panel title="Sales per week"><Columns title="Sales per week" data={sales} format={money} /></Panel>
+              <Panel title="Sales per week"><Columns title="Sales per week" data={sales} format={money} short={moneyShort} /></Panel>
               <Panel title="Sales by category"><Bars format={moneyShort} data={totals(good.flatMap((o) => o.items), (i) => categoryOf.get(i.productId) ?? 'Other', (i) => i.qty * i.pricePaise)} /></Panel>
             </div>
             <div className="panels three">
               <Panel title="Sales by farm"><Bars format={moneyShort} data={totals(good, (o) => o.farmName, (o) => o.totalPaise)} /></Panel>
-              <Panel title="Open orders"><Bars data={ORDER_STEPS.slice(0, 4).map((s) => ({ label: s, value: orders.filter((o) => o.status === s).length }))} /></Panel>
+              <Panel title="Who is buying"><Split title="Sales by buyer" format={moneyShort} parts={[{ label: 'Customers', value: soldTo(good, 'customer') }, { label: 'Businesses', value: soldTo(good, 'business') }]} /><h3>Open orders</h3><Bars data={ORDER_STEPS.slice(0, 4).map((s) => ({ label: s, value: orders.filter((o) => o.status === s).length }))} /></Panel>
               <Panel title="Needs attention"><ul className="lines">
                 {unverified.map((f) => <li key={f.id}><div><Link to="farmers"><b>Check {f.farm}</b></Link><span className="muted">Not verified yet</span></div></li>)}
                 {complaints.slice(0, 4).map((f) => <li key={f.id}><div><Link to="feedback"><b>{f.category} complaint {f.id}</b></Link><span className="muted">{f.assignee ? `With ${f.assignee}` : 'Not assigned'}</span></div><Badge>{f.status}</Badge></li>)}
@@ -56,7 +61,7 @@ export function Farmers() {
   const verify = useAct((f: Farmer) => services.farmers.setVerified(f.id, !f.verified), (f) => `${f.farm} is ${f.verified ? 'no longer verified' : 'verified'}`)
   return (
     <>
-      <PageHead title="Farmers" text="Buyers see a tick beside verified farms." />
+      <PageHead title="Farmer verification" text="Buyers see a tick beside verified farms." />
       <Load q={useFarmers()}>{(farmers) => <Panel><DataTable rows={farmers} search={(f) => `${f.name} ${f.farm} ${f.village} ${f.district}`} filters={[{ label: 'Status', options: ['Verified', 'Not verified'], test: (f, v) => (f.verified ? 'Verified' : 'Not verified') === v }]} empty="No farmers match" columns={[
         { head: 'Farm', cell: (f) => <><Link to={`/farm/${f.id}`}><b>{f.farm}</b></Link><small>{f.name}</small></>, sort: (f) => f.farm }, { head: 'Place', cell: (f) => `${f.village}, ${f.district}`, sort: (f) => f.district },
         { head: 'Since', num: true, cell: (f) => f.since, sort: (f) => f.since }, { head: 'Products', num: true, cell: (f) => products.data?.filter((p) => p.farmerId === f.id).length ?? 0 },
@@ -67,20 +72,21 @@ export function Farmers() {
   )
 }
 
-export function Buyers() {
+export function UsersPage() {
   const orders = useOrders()
   const [asking, setAsking] = useState<User | null>(null)
   const toggle = useAct((u: User) => services.admin.setUserActive(u.id, !u.active), (u) => `${u.name} is ${u.active ? 'suspended' : 'active again'}`)
-  const spent = (u: User) => orders.data?.filter((o) => o.buyerId === u.id && o.status !== 'Cancelled').reduce((s, o) => s + o.totalPaise, 0) ?? 0
+  /** What a buyer spent, or what a farmer sold. */
+  const value = (u: User) => orders.data?.filter((o) => (u.farmerId ? o.farmerId === u.farmerId : o.buyerId === u.id) && o.status !== 'Cancelled').reduce((s, o) => s + o.totalPaise, 0) ?? 0
   return (
     <>
-      <PageHead title="Buyers" text="Customers and businesses with an account." />
-      <Load q={useUsers()}>{(users) => <Panel><DataTable rows={users.filter((u) => u.role === 'customer' || u.role === 'business')} search={(u) => `${u.name} ${u.email} ${u.city}`} filters={[{ label: 'Type', options: ['Customer', 'Business'], test: (u, v) => u.role === v.toLowerCase() }]} empty="No buyers match" columns={[
-        { head: 'Buyer', cell: (u) => <><b>{u.name}</b><small>{u.email}</small></>, sort: (u) => u.name }, { head: 'Type', cell: (u) => (u.role === 'business' ? 'Business' : 'Customer'), sort: (u) => u.role }, { head: 'City', cell: (u) => u.city, sort: (u) => u.city },
-        { head: 'Joined', cell: (u) => date(u.joined), sort: (u) => u.joined }, { head: 'Spent', num: true, cell: (u) => money(spent(u)), sort: spent }, { head: 'Status', cell: (u) => <Badge>{u.active ? 'Active' : 'Suspended'}</Badge> },
-        { head: 'Action', cell: (u) => <Button small kind="quiet" onClick={() => setAsking(u)}>{u.active ? 'Suspend' : 'Restore'}</Button> },
+      <PageHead title="Users" text="Everyone with an account. Suspending someone stops them logging in." />
+      <Load q={useUsers()}>{(users) => <Panel><DataTable rows={users} search={(u) => `${u.name} ${u.email} ${u.city}`} filters={[{ label: 'Role', options: Object.values(roleName), test: (u, v) => roleName[u.role] === v }, { label: 'Status', options: ['Active', 'Suspended'], test: (u, v) => u.active === (v === 'Active') }]} empty="No users match" columns={[
+        { head: 'User', cell: (u) => <><b>{u.name}</b><small>{u.email}</small></>, sort: (u) => u.name }, { head: 'Role', cell: (u) => roleName[u.role], sort: (u) => u.role }, { head: 'City', cell: (u) => u.city, sort: (u) => u.city },
+        { head: 'Joined', cell: (u) => date(u.joined), sort: (u) => u.joined }, { head: 'Traded', num: true, cell: (u) => (u.role === 'admin' ? 'None' : money(value(u))), sort: value }, { head: 'Status', cell: (u) => <Badge>{u.active ? 'Active' : 'Suspended'}</Badge> },
+        { head: 'Action', cell: (u) => (u.role === 'admin' ? null : <Button small kind="quiet" onClick={() => setAsking(u)}>{u.active ? 'Suspend' : 'Restore'}</Button>) },
       ]} /></Panel>}</Load>
-      {asking && <Confirm title={`${asking.active ? 'Suspend' : 'Restore'} ${asking.name}?`} text={asking.active ? 'They will not be able to log in until an admin restores the account.' : 'They will be able to log in and order again.'} action={asking.active ? 'Suspend account' : 'Restore account'} busy={toggle.isPending} onClose={() => setAsking(null)} onConfirm={() => toggle.mutate(asking, { onSettled: () => setAsking(null) })} />}
+      {asking && <Confirm title={`${asking.active ? 'Suspend' : 'Restore'} ${asking.name}?`} text={asking.active ? 'They will not be able to log in until an admin restores the account.' : 'They will be able to log in again.'} action={asking.active ? 'Suspend account' : 'Restore account'} busy={toggle.isPending} onClose={() => setAsking(null)} onConfirm={() => toggle.mutate(asking, { onSettled: () => setAsking(null) })} />}
     </>
   )
 }
@@ -129,6 +135,75 @@ export function Deliveries() {
         { head: 'Delivery', cell: (d) => <><b>{d.id}</b><small><Link to={`/admin/orders/${d.orderId}`}>{d.orderId}</Link></small></>, sort: (d) => d.id }, { head: 'From', cell: (d) => d.farmName, sort: (d) => d.farmName }, { head: 'To', cell: (d) => d.city, sort: (d) => d.city },
         { head: 'Partner', cell: (d) => d.partner, sort: (d) => d.partner }, { head: 'Due', cell: (d) => date(d.due), sort: (d) => d.due }, { head: 'Status', cell: (d) => <Badge>{d.status}</Badge> },
       ]} /></Panel>}</Load>
+    </>
+  )
+}
+
+export function Commissions() {
+  return (
+    <>
+      <PageHead title="Commissions" text={`FarmDirect keeps ${PLATFORM_FEE * 100}% of delivered produce. Weekly totals are worked out from orders, and payouts are simulated.`} />
+      <Load q={useOrders()}>{(orders) => <PayoutData>{(rows) => {
+        const sum = (key: 'feePaise' | 'netPaise', xs = rows) => xs.reduce((s, p) => s + p[key], 0)
+        const fees = weekly(orders.filter((o) => o.status === 'Delivered'), (o) => o.subtotalPaise - farmerShare(o.subtotalPaise))
+        const upcoming = rows.filter((p) => p.status === 'Upcoming')
+        return (
+          <>
+            <Kpis items={[
+              { label: 'Commission in 4 weeks', value: moneyShort(last4(fees)), icon: BadgePercent, change: change(fees), trend: fees.map((f) => f.value) }, { label: 'All commission', value: moneyShort(sum('feePaise')), icon: IndianRupee, note: 'On delivered orders' },
+              { label: 'Owed to farmers', value: moneyShort(sum('netPaise', upcoming)), icon: Sprout, note: plural(upcoming.length, 'payout') + ' upcoming' }, { label: 'Paid to farmers', value: moneyShort(sum('netPaise') - sum('netPaise', upcoming)), icon: Wallet, note: 'Simulated' },
+            ]} />
+            <div className="panels wide-first">
+              <Panel title="Commission per week"><Columns title="Commission per week" data={fees} format={money} short={moneyShort} /></Panel>
+              <Panel title="Commission by farm"><Bars format={moneyShort} data={totals(rows, (p) => p.farmName, (p) => p.feePaise)} /></Panel>
+            </div>
+            <Panel title="Farmer payouts" aside={<Button small kind="quiet" icon={Download} onClick={() => downloadCsv('commissions', PAYOUT_HEAD, rows.map(payoutRow))}>Export CSV</Button>}><DataTable rows={rows} search={(p) => `${p.id} ${p.farmName}`} filters={[{ label: 'Status', options: ['Simulated paid', 'Upcoming'], test: (p, v) => p.status === v }]} empty="No payouts match" columns={[
+              { head: 'Week from', cell: (p) => date(p.weekStart), sort: (p) => p.weekStart }, { head: 'Farm', cell: (p) => <b>{p.farmName}</b>, sort: (p) => p.farmName }, { head: 'Orders', num: true, cell: (p) => p.orders, sort: (p) => p.orders }, { head: 'Sold', num: true, cell: (p) => money(p.soldPaise), sort: (p) => p.soldPaise },
+              { head: 'Commission', num: true, cell: (p) => <b>{money(p.feePaise)}</b>, sort: (p) => p.feePaise }, { head: 'Farmer earns', num: true, cell: (p) => money(p.netPaise), sort: (p) => p.netPaise }, { head: 'Status', cell: (p) => <Badge>{p.status}</Badge> },
+            ]} /></Panel>
+          </>
+        )
+      }}</PayoutData>}</Load>
+    </>
+  )
+}
+const PayoutData = ({ children }: { children: (rows: Payout[]) => ReactNode }) => <Load q={usePayouts()}>{children}</Load>
+
+type Row = { id: string; cells: (string | number)[] }
+const ranges: Record<string, number> = { 'Last 7 days': 7, 'Last 30 days': 30, 'Last 60 days': 60 }
+/** Each report turns the chosen orders into rows. Money stays in paise until it is shown or exported. */
+const reports: Record<string, { about: string; head: string[]; money: number[]; build: (orders: Order[]) => Row[] }> = {
+  'Sales by farm': { about: 'What each farm sold, and what FarmDirect earned.', head: ['Farm', 'Orders', 'Produce sold', 'Commission'], money: [2, 3], build: (os) => group(os, (o) => o.farmName, (g) => { const sold = add(g, (o) => o.subtotalPaise); return [g.length, sold, sold - add(g, (o) => farmerShare(o.subtotalPaise))] }) },
+  'Sales by product': { about: 'Quantity and value of every product sold.', head: ['Product', 'Orders', 'Quantity', 'Produce sold'], money: [3], build: (os) => group(os.flatMap((o) => o.items), (i) => i.name, (g) => [g.length, add(g, (i) => i.qty), add(g, (i) => i.qty * i.pricePaise)]) },
+  'Sales by city': { about: 'Where orders are delivered.', head: ['City', 'Orders', 'Order value'], money: [2], build: (os) => group(os, (o) => o.city, (g) => [g.length, add(g, (o) => o.totalPaise)]) },
+  'All orders': { about: 'One line for each order.', head: ['Order', 'Date', 'Buyer', 'Farm', 'Status', 'Total'], money: [5], build: (os) => os.map((o) => ({ id: o.id, cells: [o.id, date(o.createdAt), o.buyerName, o.farmName, o.status, o.totalPaise] })) },
+}
+const add = <T,>(rows: T[], value: (r: T) => number) => rows.reduce((s, r) => s + value(r), 0)
+function group<T>(rows: T[], key: (r: T) => string, cells: (g: T[]) => number[]): Row[] {
+  const map = new Map<string, T[]>()
+  for (const r of rows) map.set(key(r), [...(map.get(key(r)) ?? []), r])
+  return [...map].map(([k, g]) => ({ id: k, cells: [k, ...cells(g)] })).sort((a, b) => Number(b.cells.at(-1)) - Number(a.cells.at(-1)))
+}
+
+export function Reports() {
+  const [name, setName] = useState('Sales by farm')
+  const [range, setRange] = useState('Last 30 days')
+  const report = reports[name]
+  return (
+    <>
+      <PageHead title="Reports" text="Built from the orders on the platform. Cancelled orders count only in the full order list." />
+      <Load q={useOrders()}>{(orders) => {
+        const inRange = orders.filter((o) => Date.now() - +new Date(o.createdAt) < ranges[range] * DAY && (name === 'All orders' || o.status !== 'Cancelled'))
+        const rows = report.build(inRange)
+        return (
+          <>
+            <ul className="report-list" role="radiogroup" aria-label="Report">{Object.entries(reports).map(([k, r]) => <li key={k}><label className={k === name ? 'on' : ''}><input type="radio" name="report" checked={k === name} onChange={() => setName(k)} /><b>{k}</b><span>{r.about}</span></label></li>)}</ul>
+            <Panel title={name} aside={<span className="row"><select aria-label="Period" value={range} onChange={(e) => setRange(e.target.value)}>{Object.keys(ranges).map((r) => <option key={r}>{r}</option>)}</select><Button small icon={Download} disabled={!rows.length} onClick={() => downloadCsv(name.toLowerCase().replaceAll(' ', '-'), report.head.map((h, i) => (report.money.includes(i) ? `${h} (INR)` : h)), rows.map((r) => r.cells.map((c, i) => (report.money.includes(i) ? Number(c) / 100 : c))))}>Export CSV</Button></span>}>
+              <DataTable key={name} rows={rows} empty="No orders in this period" search={(r) => r.cells.join(' ')} columns={report.head.map((head, i) => ({ head, num: typeof rows[0]?.cells[i] === 'number', cell: (r: Row) => (report.money.includes(i) ? money(Number(r.cells[i])) : i ? r.cells[i] : <b>{r.cells[i]}</b>), sort: (r: Row) => r.cells[i] }))} />
+            </Panel>
+          </>
+        )
+      }}</Load>
     </>
   )
 }

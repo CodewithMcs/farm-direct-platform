@@ -1,4 +1,4 @@
-import type { Agreement, Product, Role } from '../types'
+import type { Agreement, Order, Product, Role } from '../types'
 
 export const FREE_DELIVERY_PAISE = 50_000
 export const DELIVERY_PAISE = 4_000
@@ -13,3 +13,5 @@ export function unitPrice(p: Product, qty: number, role: Role | undefined, agree
 }
 export const deliveryFee = (subtotal: number) => (subtotal >= FREE_DELIVERY_PAISE ? 0 : DELIVERY_PAISE)
 export const farmerShare = (subtotal: number) => Math.round(subtotal * (1 - PLATFORM_FEE))
+/** The day the buyer chose, or two days after ordering for orders without a slot. */
+export const dueDate = (o: Order) => o.slot?.date ?? new Date(+new Date(o.createdAt) + 2 * 86_400_000).toISOString()

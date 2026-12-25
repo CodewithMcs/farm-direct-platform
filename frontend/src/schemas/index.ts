@@ -9,6 +9,13 @@ export const checkoutSchema = z.object({
   address: z.string().trim().min(8, 'Enter the house number and street.'),
   city: z.string().trim().min(2, 'Enter the city or town.'),
 })
+export const profileSchema = z.object({
+  name: z.string().trim().min(2, 'Enter your name.'),
+  phone: z.string().trim().regex(/^(\+?[\d ]{10,15})?$/, 'Enter a phone number with at least 10 digits, or leave it empty.'),
+  address: z.string().trim(),
+  city: z.string().trim().min(2, 'Enter the city or town.'),
+})
+export const harvestSchema = z.object({ productId: z.string().min(1, 'Choose the produce.'), date: z.string().min(1, 'Choose a date.'), qty: z.coerce.number({ error: 'Enter how much you expect.' }).int('Enter a whole number.').min(1, 'Enter how much you expect.') })
 const rupees = (what: string) => z.coerce.number({ error: `Enter the ${what} in rupees.` }).positive(`Enter the ${what} in rupees.`)
 const whole = (what: string, min = 0) => z.coerce.number({ error: `Enter ${what} as a number.` }).int(`Enter ${what} as a whole number.`).min(min, `${what[0].toUpperCase() + what.slice(1)} must be at least ${min}.`)
 export const productSchema = z.object({

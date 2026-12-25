@@ -7,6 +7,7 @@ export const apiServices: Services = {
     current: () => http.get('/auth/me'),
     login: (email, password) => http.post('/auth/login', { email, password }),
     logout: () => http.post('/auth/logout'),
+    updateProfile: (input) => http.put('/auth/me', input),
     demoAccounts: () => [],
   },
   products: {
@@ -37,9 +38,15 @@ export const apiServices: Services = {
     decline: (id) => http.post(`/pricing/agreements/${id}/decline`),
     counter: (id, offerPaise) => http.post(`/pricing/agreements/${id}/counter`, { offerPaise }),
   },
-  inventory: { setStock: (id, stock) => http.put(`/inventory/${id}`, { stock }) },
-  payments: { list: () => http.get('/payments') },
-  deliveries: { list: () => http.get('/deliveries') },
+  inventory: {
+    setStock: (id, stock) => http.put(`/inventory/${id}`, { stock }),
+    harvests: () => http.get('/inventory/harvests'),
+    addHarvest: (productId, date, qty) => http.post('/inventory/harvests', { productId, date, qty }),
+    removeHarvest: (id) => http.delete(`/inventory/harvests/${id}`),
+  },
+  payments: { list: () => http.get('/payments'), payouts: () => http.get('/payments/payouts') },
+  deliveries: { list: () => http.get('/deliveries'), reschedule: (orderId, slot) => http.patch(`/deliveries/${orderId}`, slot) },
+  wishlist: { list: () => http.get('/wishlist'), toggle: (productId) => http.post('/wishlist/toggle', { productId }) },
   admin: {
     users: () => http.get('/admin/users'),
     setUserActive: (id, active) => http.patch(`/admin/users/${id}`, { active }),

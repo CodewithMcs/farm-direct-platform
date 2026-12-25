@@ -1,16 +1,19 @@
 import { Handshake, IndianRupee, PiggyBank, Repeat, Scale, ShoppingBasket, Truck } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { DayBadge } from '../components/DayBadge'
 import { Bars, Columns } from '../components/charts'
 import { Logo } from '../layouts/shared'
 import { Badge, Button, DataTable, Dialog, Empty, Field, Kpis, Load, PageHead, Panel, Stars, Thumb } from '../components/ui'
 import { useAct, useAgreements, useAuth, useCart, useOrders, useProducts, useRecurring, useToast } from '../hooks'
 import { ago, amount, date, money, moneyShort, toPaise } from '../lib/format'
 import { change, last4, totals, weekly } from '../lib/stats'
+import { dueDate } from '../lib/pricing'
 import { check, offerSchema, type Errors } from '../schemas'
 import { services } from '../services'
 import { CATEGORIES, type Every, type Order, type ProductView } from '../types'
 import { AgreementCard } from './agreements'
+import { MoveDelivery } from './orders'
 
 export function Overview() {
   const { user } = useAuth()
@@ -19,7 +22,7 @@ export function Overview() {
   const products = useProducts()
   return (
     <>
-      <PageHead title={user!.name} text="Your buying at a glance."><Link className="btn primary" to="source">Find produce</Link></PageHead>
+      <PageHead title={user!.name} text="Your buying at a glance."><Link className="btn primary" to="source">Open the catalogue</Link></PageHead>
       <Load q={useOrders()}>{(orders) => {
         const spend = weekly(orders, (o) => o.totalPaise)
         const live = orders.filter((o) => !['Delivered', 'Cancelled'].includes(o.status))
@@ -30,11 +33,11 @@ export function Overview() {
         return (
           <>
             <Kpis items={[
-              { label: 'Spent in 4 weeks', value: moneyShort(last4(spend)), icon: IndianRupee, change: change(spend) }, { label: 'On the way', value: String(live.length), icon: Truck, note: 'Orders not delivered yet' },
+              { label: 'Spent in 4 weeks', value: moneyShort(last4(spend)), icon: IndianRupee, change: change(spend), trend: spend.map((x) => x.value) }, { label: 'On the way', value: String(live.length), icon: Truck, note: 'Orders not delivered yet' },
               { label: 'Saved on list price', value: moneyShort(saved), icon: PiggyBank, note: 'Bulk and agreed prices' }, { label: 'Agreed prices', value: String(deals), icon: Handshake, note: 'Applied at checkout' },
             ]} />
             <div className="panels wide-first">
-              <Panel title="Spending per week"><Columns title="Spending per week" data={spend} format={money} /></Panel>
+              <Panel title="Spending per week"><Columns title="Spending per week" data={spend} format={money} short={moneyShort} /></Panel>
               <Panel title="Spending by farm"><Bars format={moneyShort} data={totals(good, (o) => o.farmName, (o) => o.totalPaise)} /></Panel>
             </div>
             <div className="panels">
@@ -61,7 +64,7 @@ export function Source() {
   }
   return (
     <>
-      <PageHead title="Find produce" text="Bulk prices from every farm. Tick two or three to compare them."><Button icon={Scale} kind="quiet" disabled={picked.length < 2} onClick={() => setComparing(true)}>Compare {picked.length || ''}</Button><Link className="btn primary" to="/cart"><ShoppingBasket size={18} aria-hidden />Cart {cart.count > 0 && `(${cart.count})`}</Link></PageHead>
+      <PageHead title="Wholesale catalogue" text="Bulk prices from every farm. Tick two or three to compare them."><Button icon={Scale} kind="quiet" disabled={picked.length < 2} onClick={() => setComparing(true)}>Compare {picked.length || ''}</Button><Link className="btn primary" to="/cart"><ShoppingBasket size={18} aria-hidden />Cart {cart.count > 0 && `(${cart.count})`}</Link></PageHead>
       <Load q={useProducts()}>{(products) => (
         <>
           <Panel><DataTable rows={products} search={(p) => `${p.name} ${p.farmer.farm} ${p.farmer.district}`} empty="No produce matches"
@@ -134,6 +137,30 @@ export function Prices() {
     <>
       <PageHead title="Price agreements" text="Agreed prices apply by themselves at checkout."><Link className="btn primary" to="/business/source">Ask for a price</Link></PageHead>
       <Load q={useAgreements()}>{(list) => list.length ? <div className="deals">{list.map((a) => <AgreementCard key={a.id} a={a} />)}</div> : <Empty title="No agreements yet" text="Send a farm your weekly quantity and the price you want." />}</Load>
+    </>
+  )
+}
+
+export function Schedule() {
+  const [moving, setMoving] = useState<Order | null>(null)
+  const recurring = useRecurring()
+  return (
+    <>
+      <PageHead title="Delivery schedule" text="Move a delivery any time before the farm sends it out."><Link className="btn quiet" to="/business/recurring">Recurring orders</Link></PageHead>
+      <Load q={useOrders()}>{(orders) => {
+        const live = orders.filter((o) => !['Delivered', 'Cancelled'].includes(o.status)).sort((a, b) => dueDate(a).localeCompare(dueDate(b)))
+        const repeats = recurring.data?.filter((r) => r.active).sort((a, b) => a.next.localeCompare(b.next)) ?? []
+        return (
+          <>
+            <h2 className="section">Arriving</h2>
+            {live.length ? <ul className="agenda">{live.map((o) => (
+              <li key={o.id}><DayBadge iso={dueDate(o)} /><Thumb art={o.items[0].art} /><div><Link to={`/business/orders/${o.id}`}><b>{o.items.map((i) => `${i.qty} × ${i.name}`).join(', ')}</b></Link><span className="muted">{o.farmName}{o.slot && `, ${o.slot.window.toLowerCase()}`}</span></div><Badge>{o.status}</Badge>{o.status !== 'Out for delivery' && <Button small kind="quiet" onClick={() => setMoving(o)}>Change</Button>}</li>
+            ))}</ul> : <Empty title="Nothing is on its way" text="Orders you place appear here on their delivery day."><Link className="btn primary" to="/business/source">Open the catalogue</Link></Empty>}
+            {repeats.length > 0 && <><h2 className="section">Planned repeats</h2><ul className="agenda">{repeats.map((r) => <li key={r.id}><DayBadge iso={r.next} /><Thumb art={r.art} /><div><b>{r.qty} × {r.productName}</b><span className="muted">Every {r.every.toLowerCase()}. Saved only, no order is created in demo mode.</span></div></li>)}</ul></>}
+          </>
+        )
+      }}</Load>
+      {moving && <MoveDelivery o={moving} onClose={() => setMoving(null)} />}
     </>
   )
 }

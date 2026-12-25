@@ -1,6 +1,7 @@
 import { Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { dayFromNow, SlotPicker } from '../../components/SlotPicker'
 import { Button, Empty, Field, Load, PageHead, Panel, Quantity, Thumb } from '../../components/ui'
 import { useAct, useAgreements, useAuth, useCart, useProducts } from '../../hooks'
 import { money, plural } from '../../lib/format'
@@ -8,7 +9,7 @@ import { deliveryFee, FREE_DELIVERY_PAISE, unitPrice } from '../../lib/pricing'
 import { homeFor, ordersPath } from '../../lib/roles'
 import { check, checkoutSchema, type Errors } from '../../schemas'
 import { services } from '../../services'
-import type { PayMethod, PlaceOrderInput, ProductView } from '../../types'
+import { WINDOWS, type PayMethod, type PlaceOrderInput, type ProductView, type Slot } from '../../types'
 
 const methods: [PayMethod, string][] = [['UPI', 'Simulated. No UPI request is sent.'], ['Card', 'Simulated. You will not be asked for a card number.'], ['Cash on delivery', 'Marked as due on delivery.']]
 
@@ -17,7 +18,7 @@ export function CartPage() {
   const products = useProducts()
   return (
     <div className="wrap page">
-      <PageHead title="Your cart" />
+      <PageHead title="Your cart" text="Each farm packs and sends its own part of your order." />
       {cart.count === 0 ? <Empty title="Your cart is empty" text="Add something from the farms and it will wait for you here."><Link className="btn primary" to="/shop">Browse produce</Link></Empty>
         : <Load q={products}>{(all) => <Checkout products={all} />}</Load>}
     </div>
@@ -29,7 +30,8 @@ function Checkout({ products }: { products: ProductView[] }) {
   const cart = useCart()
   const go = useNavigate()
   const agreements = useAgreements().data
-  const [form, setForm] = useState({ address: '', city: user?.city ?? '' })
+  const [form, setForm] = useState({ address: user?.address ?? '', city: user?.city ?? '' })
+  const [slot, setSlot] = useState<Slot>(() => ({ date: dayFromNow(2), window: WINDOWS[0] }))
   const [method, setMethod] = useState<PayMethod>('UPI')
   const [errors, setErrors] = useState<Errors>({})
   const lines = cart.lines.flatMap((l) => { const p = products.find((x) => x.id === l.productId); return p ? [{ p, qty: l.qty, price: unitPrice(p, l.qty, user?.role, agreements) }] : [] })
@@ -50,7 +52,7 @@ function Checkout({ products }: { products: ProductView[] }) {
     const r = check(checkoutSchema, form)
     if (!r.ok) return setErrors(r.errors)
     setErrors({})
-    place.mutate({ ...r.data, method, lines: lines.map((l) => ({ productId: l.p.id, qty: l.qty })) })
+    place.mutate({ ...r.data, method, slot, lines: lines.map((l) => ({ productId: l.p.id, qty: l.qty })) })
   }
   if (!lines.length) return <Empty title="These items are no longer on sale" text="The farms have taken them down."><Button onClick={cart.clear}>Empty the cart</Button></Empty>
   return (
@@ -81,6 +83,7 @@ function Checkout({ products }: { products: ProductView[] }) {
             : <form onSubmit={submit} noValidate>
               <Field label="House number and street" error={errors.address}><input id="address" autoComplete="street-address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></Field>
               <Field label="City or town" error={errors.city}><input id="city" autoComplete="address-level2" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} /></Field>
+              <SlotPicker value={slot} onChange={setSlot} days={user.role === 'business' ? 21 : 5} />
               <fieldset className="methods"><legend>Payment (simulated)</legend>{methods.map(([m, note]) => <label key={m}><input type="radio" name="method" checked={method === m} onChange={() => setMethod(m)} /><span><b>{m}</b><small>{note}</small></span></label>)}</fieldset>
               <Button type="submit" className="full" busy={place.isPending}>Place demo order</Button>
             </form>}

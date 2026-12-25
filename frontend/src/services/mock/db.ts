@@ -7,7 +7,8 @@ const DB_KEY = 'farmdirect-demo-db-1'
 const SESSION_KEY = 'farmdirect-demo-session'
 
 let cache: Db | null = null
-export const db = (): Db => (cache ??= storage.get<Db>(DB_KEY) ?? createSeed())
+// Seed first, so data saved by an older version still gains any newer tables.
+export const db = (): Db => (cache ??= { ...createSeed(), ...storage.get<Db>(DB_KEY) })
 export const commit = () => storage.set(DB_KEY, db())
 export const nextId = (prefix: string) => `${prefix}-${++db().seq}`
 

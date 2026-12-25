@@ -1,11 +1,11 @@
-import { ShoppingBasket } from 'lucide-react'
+import { BadgeCheck, CalendarDays, Leaf, Package, ShoppingBasket, Wheat } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { artTint, ProduceArt } from '../../components/ProduceArt'
-import { ProductCard, Verified } from '../../components/ProductCard'
+import { Photo } from '../../components/Photo'
+import { per, ProductCard, SaveButton, Verified } from '../../components/ProductCard'
 import { Badge, Button, Load, Quantity, Stars } from '../../components/ui'
-import { useAgreements, useAuth, useCart, useProduct, useProductReviews, useProducts, useToast } from '../../hooks'
-import { ago, amount, money } from '../../lib/format'
+import { useAgreements, useAuth, useCart, useHarvests, useProduct, useProductReviews, useProducts, useToast } from '../../hooks'
+import { ago, amount, date, money } from '../../lib/format'
 import { unitPrice } from '../../lib/pricing'
 import type { ProductView } from '../../types'
 import { RatingSummary, ReviewCard } from '../feedback/shared'
@@ -22,29 +22,31 @@ function Detail({ p }: { p: ProductView }) {
   const [qty, setQty] = useState(1)
   const reviews = useProductReviews(p.id)
   const all = useProducts()
+  const next = useHarvests().data?.find((h) => h.productId === p.id)
   const price = unitPrice(p, qty, user?.role, useAgreements().data)
   const related = all.data?.filter((x) => x.id !== p.id && x.category === p.category).slice(0, 4) ?? []
   return (
     <>
-      <nav className="crumbs" aria-label="Breadcrumb"><Link to="/shop">Shop</Link> / <Link to={`/shop?category=${encodeURIComponent(p.category)}`}>{p.category}</Link></nav>
+      <nav className="crumbs" aria-label="Breadcrumb"><Link to="/shop">Shop</Link> / <Link to={`/shop?category=${encodeURIComponent(p.category)}`}>{p.category}</Link> / {p.name}</nav>
       <section className="detail">
-        <div className="pic" style={{ background: artTint(p.art) }}><ProduceArt name={p.art} title={`Illustration of ${p.name}`} /></div>
+        <div className="pic"><Photo art={p.art} w={640} h={600} alt={p.name} eager />{p.organic && <span className="tag">Organic</span>}<SaveButton p={p} /></div>
         <div>
           <h1>{p.name}</h1>
-          <Stars value={p.rating} count={p.ratingCount} />
-          <p className="price"><b>{money(price)}</b> <span>{/^\d/.test(p.unit) ? 'for' : 'per'} {p.unit}</span>{price < p.pricePaise && <s>{money(p.pricePaise)}</s>}</p>
+          <p className="row"><Stars value={p.rating} count={p.ratingCount} />{p.stock === 0 ? <Badge>Sold out</Badge> : p.stock <= p.lowAt ? <Badge>Low stock</Badge> : <Badge>In stock</Badge>}</p>
+          <p className="price"><b>{money(price)}</b> <span>{per(p.unit)}</span>{price < p.pricePaise && <s>{money(p.pricePaise)}</s>}</p>
           <p>{p.about}</p>
-          <dl className="facts">
-            <div><dt>Harvested</dt><dd>{ago(p.harvested)}</dd></div>
-            <div><dt>Grown</dt><dd>{p.organic ? 'Organically' : 'Conventionally'}</dd></div>
-            <div><dt>In stock</dt><dd>{p.stock ? amount(p.stock, p.unit) : <Badge>Sold out</Badge>}</dd></div>
-            <div><dt>Bulk price</dt><dd>{money(p.bulkPricePaise)} from {p.bulkMin} for businesses</dd></div>
-          </dl>
-          {p.stock > 0 && <div className="row buy-row">
+          {p.stock > 0 ? <div className="row buy-row">
             <Quantity value={qty} onChange={setQty} max={p.stock} label={`Quantity of ${p.name}`} />
-            <Button icon={ShoppingBasket} onClick={() => { cart.add(p.id, qty, p.stock); toast(`${p.name} added to your cart`) }}>Add for {money(price * qty)}</Button>
-          </div>}
-          <Link to={`/farm/${p.farmerId}`} className="grower"><b>{p.farmer.name}</b><Verified farm={p.farmer} /><span>{p.farmer.village}, {p.farmer.district}</span></Link>
+            <Button icon={ShoppingBasket} className="big" onClick={() => { cart.add(p.id, qty, p.stock); toast(`${p.name} added to your cart`) }}>Add for {money(price * qty)}</Button>
+          </div> : <p className="notice">{next ? `Sold out. The next harvest is planned for ${date(next.date)}.` : 'Sold out. The farm has not planned the next harvest yet.'}</p>}
+          <dl className="facts">
+            <div><dt><CalendarDays size={16} aria-hidden />Harvested</dt><dd>{ago(p.harvested)}</dd></div>
+            <div><dt><Leaf size={16} aria-hidden />Grown</dt><dd>{p.organic ? 'Organically' : 'Conventionally'}</dd></div>
+            <div><dt><Package size={16} aria-hidden />Available</dt><dd>{p.stock ? amount(p.stock, p.unit) : 'None now'}</dd></div>
+            <div><dt><Wheat size={16} aria-hidden />Next harvest</dt><dd>{next ? date(next.date) : 'Not planned'}</dd></div>
+          </dl>
+          {user?.role === 'business' && <p className="notice">Bulk price {money(p.bulkPricePaise)} {per(p.unit)} from {p.bulkMin}. <Link to="/business/source">Ask for a better rate</Link></p>}
+          <Link to={`/farm/${p.farmerId}`} className="grower"><i>{p.farmer.name[0]}</i><span><b>{p.farmer.name}</b><Verified farm={p.farmer} /></span><span className="muted">{p.farmer.village}, {p.farmer.district}</span>{p.farmer.verified && <BadgeCheck size={22} aria-hidden />}</Link>
         </div>
       </section>
       <section className="block">

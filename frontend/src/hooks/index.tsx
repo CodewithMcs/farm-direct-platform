@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { storage } from '../lib/storage'
 import { services } from '../services'
-import type { CartLine, User } from '../types'
+import type { CartLine, ProfileInput, User } from '../types'
 
 /* ---------- Toasts ---------- */
 interface Toast { id: number; text: string; bad?: boolean }
@@ -28,7 +28,7 @@ function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 /* ---------- Session ---------- */
-interface Auth { user: User | null; ready: boolean; login: (email: string, password: string) => Promise<User>; logout: () => Promise<void> }
+interface Auth { user: User | null; ready: boolean; login: (email: string, password: string) => Promise<User>; logout: () => Promise<void>; saveProfile: (input: ProfileInput) => Promise<void> }
 const AuthContext = createContext<Auth>(null!)
 export const useAuth = () => useContext(AuthContext)
 function AuthProvider({ children }: { children: ReactNode }) {
@@ -40,6 +40,7 @@ function AuthProvider({ children }: { children: ReactNode }) {
     user, ready,
     login: async (email, password) => { const u = await services.auth.login(email, password); client.clear(); setUser(u); return u },
     logout: async () => { await services.auth.logout(); setUser(null); client.clear() },
+    saveProfile: async (input) => setUser(await services.auth.updateProfile(input)),
   }), [user, ready, client])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
@@ -87,6 +88,13 @@ export const useOrder = (id: string) => useQuery({ queryKey: ['orders', id], que
 export const useRecurring = () => useQuery({ queryKey: ['recurring'], queryFn: services.orders.recurring })
 export const usePayments = () => useQuery({ queryKey: ['payments'], queryFn: services.payments.list })
 export const useDeliveries = () => useQuery({ queryKey: ['deliveries'], queryFn: services.deliveries.list })
+export const usePayouts = () => useQuery({ queryKey: ['payouts'], queryFn: services.payments.payouts })
+export const useHarvests = () => useQuery({ queryKey: ['harvests'], queryFn: services.inventory.harvests })
+/** Saved product ids, for buyers only. */
+export function useWishlist() {
+  const { user } = useAuth()
+  return useQuery({ queryKey: ['wishlist'], queryFn: services.wishlist.list, enabled: user?.role === 'customer' || user?.role === 'business' })
+}
 export const useUsers = () => useQuery({ queryKey: ['users'], queryFn: services.admin.users })
 export const useSupportStaff = () => useQuery({ queryKey: ['staff'], queryFn: services.admin.supportStaff })
 export const useFeedback = () => useQuery({ queryKey: ['feedback'], queryFn: services.feedback.list })

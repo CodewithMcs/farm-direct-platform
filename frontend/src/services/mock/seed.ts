@@ -2,7 +2,7 @@ import { DAY } from '../../lib/format'
 import { deliveryFee } from '../../lib/pricing'
 import {
   ORDER_STEPS, type Agreement, type Aspect, type Category, type Farmer, type Feedback, type FeedbackCategory,
-  type FeedbackStatus, type Order, type OrderStatus, type PayMethod, type Product, type Recurring, type User,
+  type FeedbackStatus, type Harvest, type Order, type OrderStatus, type PayMethod, type Product, type Recurring, type User, WINDOWS,
 } from '../../types'
 
 export interface Db {
@@ -13,6 +13,8 @@ export interface Db {
   agreements: Agreement[]
   recurring: Recurring[]
   feedback: Feedback[]
+  harvests: Harvest[]
+  wishlists: Record<string, string[]>
   seq: number
 }
 
@@ -96,7 +98,7 @@ export function createSeed(now = Date.now()): Db {
       id: i ? `uf${i + 1}` : 'u-farmer', name: f.name, email: i ? `${f.name.split(' ')[0].toLowerCase()}@example.com` : 'farmer@farmdirect.demo',
       role: 'farmer', city: f.district, farmerId: f.id, active: true, joined: at(390 - i * 47),
     })),
-    ...buyerRows.map(([id, name, email, role, city], i): User => ({ id, name, email, role, city, active: true, joined: at(300 - i * 31) })),
+    ...buyerRows.map(([id, name, email, role, city], i): User => ({ id, name, email, role, city, active: true, joined: at(300 - i * 31), address: buyerRows[i][5] })),
   ]
 
   const orders: Order[] = []
@@ -116,7 +118,7 @@ export function createSeed(now = Date.now()): Db {
     if (status === 'Cancelled') history.push({ status, at: at(Math.max(age - 0.2, 0)) })
     orders.push({
       id: `FD-${1041 + orders.length}`, buyerId, buyerName, buyerRole, farmerId: farmer.id, farmName: farmer.farm, items, subtotalPaise, deliveryPaise,
-      totalPaise: subtotalPaise + deliveryPaise, status, address, city, createdAt: at(age), history,
+      totalPaise: subtotalPaise + deliveryPaise, status, address, city, createdAt: at(age), history, slot: { date: at(age - 2), window: buyerRole === 'business' ? WINDOWS[0] : WINDOWS[orders.length % 3] },
       payment: { method, status: status === 'Cancelled' ? 'Simulated refund' : method === 'Cash on delivery' && status !== 'Delivered' ? 'Due on delivery' : 'Simulated paid' },
     })
   }
@@ -197,5 +199,12 @@ export function createSeed(now = Date.now()): Db {
   }
   const recurring = [recur('RO-11', 'p7', 100, 'Week', 3, true), recur('RO-12', 'p16', 30, 'Week', 1, true), recur('RO-13', 'p10', 10, 'Month', 17, false)]
 
-  return { users, farmers, products, orders, agreements, recurring, feedback, seq: 2000 }
+  const harvest = (id: string, pid: string, inDays: number, qty: number): Harvest => {
+    const p = P(pid)
+    return { id, farmerId: p.farmerId, farmName: farmers.find((f) => f.id === p.farmerId)!.farm, productId: pid, productName: p.name, art: p.art, unit: p.unit, date: at(-inDays), qty }
+  }
+  const harvests = [harvest('HV-1', 'p5', 2, 60), harvest('HV-2', 'p8', 3, 80), harvest('HV-3', 'p15', 4, 70), harvest('HV-4', 'p3', 5, 90), harvest('HV-5', 'p13', 8, 140), harvest('HV-6', 'p2', 12, 200), harvest('HV-7', 'p10', 24, 120)]
+  const wishlists = { 'u-customer': ['p13', 'p18', 'p5'], 'u-business': ['p6'] }
+
+  return { harvests, wishlists, users, farmers, products, orders, agreements, recurring, feedback, seq: 2000 }
 }

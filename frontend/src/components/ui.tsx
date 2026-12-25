@@ -1,6 +1,8 @@
 import { AlertTriangle, ChevronLeft, ChevronRight, Leaf, Minus, Plus, Search, Star, X, type LucideIcon } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
-import { artTint, ProduceArt } from './ProduceArt'
+import { ORDER_STEPS, type OrderStatus } from '../types'
+import { Spark } from './charts'
+export { Thumb } from './Photo'
 
 export function Button({ kind = 'primary', small, busy, icon: Icon, children, ...rest }: {
   kind?: 'primary' | 'quiet' | 'danger' | 'sun'; small?: boolean; busy?: boolean; icon?: LucideIcon
@@ -25,7 +27,7 @@ const tones: Record<string, string> = {
   Delivered: 'good', Resolved: 'good', Accepted: 'good', Verified: 'good', Active: 'good', 'On sale': 'good', 'Simulated paid': 'good', 'In stock': 'good',
   Placed: 'warn', New: 'warn', Requested: 'warn', 'Due on delivery': 'warn', 'Low stock': 'warn', Paused: 'warn', 'Not verified': 'warn',
   Confirmed: 'info', Packed: 'info', 'Out for delivery': 'info', 'Under review': 'info', Countered: 'info',
-  Cancelled: 'bad', Rejected: 'bad', Declined: 'bad', 'Sold out': 'bad', Suspended: 'bad',
+  Upcoming: 'info', Cancelled: 'bad', Rejected: 'bad', Declined: 'bad', 'Sold out': 'bad', Suspended: 'bad',
 }
 export const Badge = ({ children }: { children: string }) => <span className={`badge ${tones[children] ?? 'plain'}`}>{children}</span>
 
@@ -52,8 +54,6 @@ export function StarInput({ value, onChange, label, big }: { value: number; onCh
     </fieldset>
   )
 }
-
-export const Thumb = ({ art }: { art: string }) => <span className="thumb" style={{ background: artTint(art) }}><ProduceArt name={art} /></span>
 
 export function Quantity({ value, onChange, max = 9999, label }: { value: number; onChange: (n: number) => void; max?: number; label: string }) {
   const set = (n: number) => onChange(Math.max(1, Math.min(max, n || 1)))
@@ -90,13 +90,14 @@ export function Confirm({ title, text, action, busy, onConfirm, onClose }: { tit
 export const Empty = ({ title, text, children }: { title: string; text: string; children?: ReactNode }) => (
   <div className="empty"><Leaf size={28} aria-hidden /><h3>{title}</h3><p>{text}</p>{children}</div>
 )
+export const CardsLoading = ({ n = 8 }: { n?: number }) => <div className="products" aria-label="Loading" role="status">{Array.from({ length: n }, (_, i) => <div key={i} className="product skeleton"><i /><b /><b /></div>)}</div>
 export const Loading = ({ rows = 4 }: { rows?: number }) => <div className="loading" aria-label="Loading" role="status">{Array.from({ length: rows }, (_, i) => <i key={i} />)}</div>
 
 /** Shows loading and error states for a query, then its data. */
-export function Load<T>({ q, children, rows }: { q: { data?: T; error: Error | null; refetch: () => unknown }; children: (data: T) => ReactNode; rows?: number }) {
+export function Load<T>({ q, children, rows, wait }: { q: { data?: T; error: Error | null; refetch: () => unknown }; children: (data: T) => ReactNode; rows?: number; wait?: ReactNode }) {
   if (q.data !== undefined) return <>{children(q.data)}</>
   if (q.error) return <div className="empty"><AlertTriangle size={28} aria-hidden /><h3>This did not load</h3><p>{q.error.message}</p><Button kind="quiet" onClick={() => q.refetch()}>Try again</Button></div>
-  return <Loading rows={rows} />
+  return <>{wait ?? <Loading rows={rows} />}</>
 }
 
 export const PageHead = ({ title, text, children }: { title: string; text?: string; children?: ReactNode }) => (
@@ -106,13 +107,13 @@ export const Panel = ({ title, aside, children, className = '' }: { title?: stri
   <section className={`panel ${className}`}>{title && <header><h2>{title}</h2>{aside}</header>}{children}</section>
 )
 
-export interface Kpi { label: string; value: string; icon: LucideIcon; note?: string; change?: number }
+export interface Kpi { label: string; value: string; icon: LucideIcon; note?: string; change?: number; trend?: number[] }
 export const Kpis = ({ items }: { items: Kpi[] }) => (
   <dl className="kpis">
-    {items.map(({ label, value, icon: Icon, note, change }) => (
+    {items.map(({ label, value, icon: Icon, note, change, trend }) => (
       <div key={label}>
-        <dt><Icon size={17} aria-hidden />{label}</dt><dd>{value}</dd>
-        {change !== undefined ? <p className={change >= 0 ? 'up' : 'down'}>{change >= 0 ? '▲' : '▼'} {Math.abs(change)}% on the 4 weeks before</p> : note && <p>{note}</p>}
+        <dt><i><Icon size={18} aria-hidden /></i>{label}</dt><dd>{value}{trend && <Spark values={trend} />}</dd>
+        {change !== undefined ? <p><b className={change >= 0 ? 'up' : 'down'}>{change >= 0 ? '↑' : '↓'} {Math.abs(change)}%</b> on the 4 weeks before</p> : note && <p>{note}</p>}
       </div>
     ))}
   </dl>
@@ -179,3 +180,21 @@ export function DataTable<T extends { id: string }>({ rows, columns, search, fil
 export const Timeline = ({ steps }: { steps: { label: string; time?: string; text?: string }[] }) => (
   <ol className="timeline">{steps.map((s, i) => <li key={i} className={s.time ? 'done' : ''}><b>{s.label}</b>{s.time && <time>{s.time}</time>}{s.text && <p>{s.text}</p>}</li>)}</ol>
 )
+
+/** Five-step order progress. Filled steps are done. */
+export function Progress({ status }: { status: OrderStatus }) {
+  const at = ORDER_STEPS.indexOf(status as never)
+  if (at < 0) return null
+  return <ol className="progress" aria-label={`Progress: ${status}`}>{ORDER_STEPS.map((s, i) => <li key={s} className={i <= at ? 'done' : ''} aria-current={i === at ? 'step' : undefined}><span>{s}</span></li>)}</ol>
+}
+
+export function Pager({ page, pages, onPage }: { page: number; pages: number; onPage: (n: number) => void }) {
+  if (pages < 2) return null
+  return (
+    <nav className="pager" aria-label="Pages">
+      <button type="button" className="icon" aria-label="Previous page" disabled={page === 0} onClick={() => onPage(page - 1)}><ChevronLeft size={18} /></button>
+      {Array.from({ length: pages }, (_, i) => <button key={i} type="button" aria-current={i === page ? 'page' : undefined} onClick={() => onPage(i)}>{i + 1}</button>)}
+      <button type="button" className="icon" aria-label="Next page" disabled={page >= pages - 1} onClick={() => onPage(page + 1)}><ChevronRight size={18} /></button>
+    </nav>
+  )
+}

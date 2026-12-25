@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { HarvestScene } from '../components/ProduceArt'
+import { Photo } from '../components/Photo'
 import { Button, Field } from '../components/ui'
 import { useAuth } from '../hooks'
 import { DemoBar, isDemo, Logo } from '../layouts/shared'
@@ -20,7 +20,7 @@ export function Login() {
   // Send people back to the page they wanted only if it belongs to their role.
   const target = (u: User) => {
     const area = from?.split('/')[1]
-    const allowed = from && (['admin', 'farmer', 'business'].includes(area!) ? area === u.role : u.role === 'customer' || area === 'cart')
+    const allowed = from && (['admin', 'farmer', 'business'].includes(area!) ? area === u.role : u.role === 'customer' || (u.role === 'business' && ['cart', 'product', 'wishlist'].includes(area!)))
     return allowed ? from : homeFor[u.role]
   }
   if (user && !busy) return <Navigate to={target(user)} replace />
@@ -36,11 +36,12 @@ export function Login() {
   }
   return (
     <div className="login">
-      <div className="login-art"><HarvestScene /></div>
+      <div className="login-art"><Photo scene="crate" w={900} h={1100} alt="" eager /></div>
       <main>
         <DemoBar />
         <Logo />
-        <h1>Log in</h1>
+        <h1>Welcome to FarmDirect</h1>
+        <p className="muted">Log in to order, sell or manage the marketplace.</p>
         <form onSubmit={submit} noValidate>
           {errors.form && <p className="form-error" role="alert">{errors.form}</p>}
           <Field label="Email" error={errors.email}><input id="email" type="email" autoComplete="username" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
